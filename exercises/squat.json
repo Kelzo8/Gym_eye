@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "name": "squat",
+  "label": "Squat",
+  "description": "Bodyweight or barbell back squat.",
+  "setup_hint": "Stand side-on to the camera, 2–3 m away, with your whole body from head to feet in frame.",
+  "view": "side",
+  "reps": {
+    "signal": "knee_angle",
+    "top": 165,
+    "start_above": 145,
+    "min_range": 30,
+    "depth": 100,
+    "shallow_message": "Go lower: get your hips down to knee height. That one didn't count"
+  },
+  "required": ["shoulder", "hip", "knee", "ankle", "heel", "toe"],
+  "calibrated": ["foot_pitch"],
+  "rules": [
+    {
+      "id": "torso_lean",
+      "message": "Chest up: you're leaning too far forward",
+      "severity": "warn",
+      "during": "reps",
+      "feature": "torso_lean",
+      "above": 60,
+      "personal_tolerance": 12,
+      "joints": ["shoulder", "hip"],
+      "hold": 0.25,
+      "cooldown": 6
+    },
+    {
+      "id": "heels",
+      "message": "Keep your heels on the floor",
+      "severity": "warn",
+      "during": "reps",
+      "feature": "foot_pitch",
+      "above": 10,
+      "joints": ["heel"],
+      "hold": 0.25,
+      "cooldown": 6
+    },
+    {
+      "id": "knees_forward",
+      "message": "Push your hips back more: knees are travelling far past your toes",
+      "severity": "tip",
+      "during": "descent",
+      "feature": "knee_past_toe",
+      "above": 0.35,
+      "joints": ["knee", "toe"],
+      "hold": 0.25,
+      "cooldown": 6
+    },
+    {
+      "id": "tempo",
+      "message": "Slow down and control the way down",
+      "severity": "tip",
+      "during": "after_rep",
+      "feature": "descent_s",
+      "below": 0.5
+    },
+    {
+      "id": "lockout",
+      "message": "Stand all the way up at the top",
+      "severity": "tip",
+      "during": "after_rep",
+      "feature": "end",
+      "below": 160,
+      "joints": ["knee", "hip"]
+    }
+  ]
+}

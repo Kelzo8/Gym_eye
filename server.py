@@ -26,7 +26,7 @@ HEADER = struct.Struct("<d")
 
 async def session_ws(request: web.Request) -> web.WebSocketResponse:
     name = request.query.get("exercise", "squat")
-    if name not in exercises.EXERCISES:
+    if name not in exercises.all_exercises():
         raise web.HTTPNotFound(text=f"unknown exercise {name!r}")
     ws = web.WebSocketResponse(max_msg_size=8 * 1024 * 1024, heartbeat=20)
     await ws.prepare(request)
@@ -123,7 +123,7 @@ def _compressed(response: web.Response) -> web.Response:
 
 
 async def list_exercises(request: web.Request) -> web.Response:
-    return web.json_response([cls.info() for cls in exercises.EXERCISES.values()])
+    return web.json_response([ex.info() for ex in exercises.all_exercises().values()])
 
 
 def page(name: str):

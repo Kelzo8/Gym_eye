@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "name": "pushup",
+  "label": "Push-up",
+  "description": "Standard push-up from the toes.",
+  "setup_hint": "Put the phone on the floor 2 m to your side, so it sees you side-on from head to feet.",
+  "view": "side",
+  "reps": {
+    "signal": "elbow_angle",
+    "top": 155,
+    "start_above": 140,
+    "min_range": 35,
+    "depth": 95,
+    "shallow_message": "Go lower: chest towards the floor, elbows to 90°. That one didn't count"
+  },
+  "required": ["shoulder", "elbow", "wrist", "hip", "knee", "ankle"],
+  "calibrated": [],
+  "ready": {
+    "feature": "torso_lean",
+    "above": 50,
+    "hint": "Get into the push-up position"
+  },
+  "rules": [
+    {
+      "id": "hips_sag",
+      "message": "Hips are sagging: brace your core and squeeze your glutes",
+      "severity": "warn",
+      "during": "always",
+      "feature": "hip_sag",
+      "above": 0.15,
+      "joints": ["hip"],
+      "hold": 0.4,
+      "cooldown": 6
+    },
+    {
+      "id": "hips_pike",
+      "message": "Hips too high: lower them into a straight line",
+      "severity": "warn",
+      "during": "always",
+      "feature": "hip_sag",
+      "below": -0.2,
+      "joints": ["hip"],
+      "hold": 0.4,
+      "cooldown": 6
+    },
+    {
+      "id": "knees",
+      "message": "Knees off the floor: keep your legs straight",
+      "severity": "warn",
+      "during": "always",
+      "feature": "knee_angle",
+      "below": 140,
+      "joints": ["knee"],
+      "hold": 0.4,
+      "cooldown": 6
+    },
+    {
+      "id": "lockout",
+      "message": "Straighten your arms fully at the top",
+      "severity": "tip",
+      "during": "after_rep",
+      "feature": "end",
+      "below": 150,
+      "joints": ["elbow"]
+    },
+    {
+      "id": "head",
+      "message": "Keep your head in line with your body",
+      "severity": "tip",
+      "during": "always",
+      "feature": "head_drop",
+      "above": 0.3,
+      "joints": ["ear"],
+      "hold": 0.25,
+      "cooldown": 6
+    }
+  ]
+}

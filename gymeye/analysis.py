@@ -26,7 +26,7 @@ class FilterParams:
 
 
 class Analyzer:
-    def __init__(self, exercise: type[Exercise], params: FilterParams | None = None) -> None:
+    def __init__(self, exercise: Exercise, params: FilterParams | None = None) -> None:
         self.ex = exercise
         self.params = params or FilterParams()
         self.smoother = LandmarkSmoother(self.params.min_cutoff, self.params.beta)

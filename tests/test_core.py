@@ -103,7 +103,7 @@ def test_counts_rep_without_lockout():
 
 
 def test_discovers_default_exercises():
-    assert {"squat", "pushup"} <= set(exercises.EXERCISES)
+    assert {"squat", "pushup"} <= set(exercises.all_exercises())
 
 
 def _drive(name, pose_fn, **kw):
