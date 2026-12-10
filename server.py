@@ -222,6 +222,7 @@ def main() -> None:
         web.get("/", page("index.html")),
         web.get("/app", page("app.html")),
         web.get("/recordings", page("recordings.html")),
+        web.get("/exercises", page("exercises.html")),
         web.get("/manifest.webmanifest", page("manifest.webmanifest")),
         web.get("/api/exercises", list_exercises),
         web.post("/api/exercises", save_exercise),

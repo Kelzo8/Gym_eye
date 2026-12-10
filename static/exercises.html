@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0d10">
+  <title>GymEye exercises</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page" id="list-view">
+    <a href="/" class="nav-link">‹ Home</a>
+    <h1>Exercises</h1>
+    <p class="sub">Each exercise is a JSON file in the server's <code>exercises/</code> folder. Export one to share it, and import files from another machine.</p>
+    <div class="button-row">
+      <a href="#new" class="button primary">+ New exercise</a>
+      <label class="button">Import file…<input type="file" id="import" accept=".json,application/json" hidden></label>
+    </div>
+    <div class="notice" id="list-notice" hidden></div>
+    <div id="exercise-list"></div>
+    <div id="broken-list"></div>
+  </main>
+
+  <main class="page editor" id="edit-view" hidden>
+    <a href="#" class="nav-link">‹ Exercises</a>
+    <div class="editor-head">
+      <h1 id="edit-title">New exercise</h1>
+      <div class="segmented" role="tablist">
+        <button id="mode-form" class="on" role="tab">Form</button>
+        <button id="mode-text" role="tab">Text</button>
+      </div>
+    </div>
+    <div class="notice error" id="edit-errors" hidden></div>
+    <form id="edit-form" novalidate></form>
+    <textarea id="edit-text" spellcheck="false" hidden></textarea>
+    <div class="save-bar">
+      <a href="#" class="button">Cancel</a>
+      <button class="primary" id="save">Save</button>
+    </div>
+  </main>
+
+<script src="/static/settings.js"></script>
+<script src="/static/exercises.js"></script>
+</body>
+</html>
