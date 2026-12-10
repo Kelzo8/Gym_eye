@@ -52,35 +52,44 @@ Recordings hold the *unfiltered* landmarks, so filtering, thresholds and rules c
 
 `labels.csv` columns: `video,exercise,reps,faults` (faults are `;`-separated rule ids, e.g. `shallow;heels`).
 
-## Adding an exercise
+## Exercises
 
-Create one file, `gymeye/exercises/<name>.py`. The new exercise is discovered automatically and appears on the home page.
+Each exercise is a plain JSON file in `exercises/` (e.g. `exercises/squat.json`), so they can be copied between machines, committed or shared. The **Exercises** page in the app lists them and lets you create, edit, duplicate, delete, export (download the file) and import (upload a file) without touching the files. Files added or edited by hand are picked up without restarting the server, and a file that fails to load is listed on that page with the reason.
 
-```python
-from ..reps import Phase
-from .base import Exercise, Rule
-
-class Lunge(Exercise):
-    name = "lunge"
-    label = "Lunge"
-    setup_hint = "Stand side-on, whole body in frame."
-    signal = "knee_angle"          # any feature from geometry.extract_features
-    up_threshold, start_min, min_rom = 165, 145, 40
-    depth = 100                    # must get below this for the rep to count
-    shallow_message = "Go lower: that one didn't count"
-    required = ("hip", "knee", "ankle")
-    rules = (
-        Rule("torso", "Keep your torso upright", lambda c: c["torso_lean"] > 25, joints=("shoulder", "hip")),
-    )
+```json
+{
+  "format": 1,
+  "name": "lunge",
+  "label": "Lunge",
+  "setup_hint": "Stand side-on, whole body in frame.",
+  "view": "side",
+  "reps": { "signal": "knee_angle", "top": 165, "start_above": 145, "min_range": 40,
+            "depth": 100, "shallow_message": "Go lower: back knee towards the floor" },
+  "required": ["hip", "knee", "ankle"],
+  "calibrated": [],
+  "rules": [
+    { "id": "torso", "message": "Keep your torso upright", "severity": "warn", "during": "reps",
+      "feature": "torso_lean", "above": 25, "joints": ["shoulder", "hip"] },
+    { "id": "lockout", "message": "Stand all the way up", "severity": "tip", "during": "after_rep",
+      "feature": "end", "below": 160 }
+  ]
+}
 ```
 
-The parts of a rule:
-- `when="frame"` rules run every frame in the listed `phases` and must hold for `hold` seconds. `when="rep"` rules run once per completed rep, with access to `c.rep` (`top`, `bottom`, `end`, `descent_s`, `at_bottom` features).
-- `warn` faults stop a rep counting as "good"; `tip`s don't.
-- An attempt that drops at least `min_rom` but never gets below `depth` isn't counted. Instead the app shows `shallow_message` and the summary reports it as "not counted".
-- Override `ready()` to gate when reps may start (push-ups require a horizontal torso).
-- List features in `personal` to track their peak in every rep. A rule can then compare against the person's own typical rep with `c.typical("torso_lean")` (the median of earlier reps), for faults where the normal value depends on build.
-- `cooldown` stops a cue repeating within a rep. It resets when a new rep starts, so a fault in a new rep is always reported.
+- **Counting reps:** `reps.signal` is the angle reps are counted on. A rep starts from above `start_above`, must bend by at least `min_range`, and counts once the angle is back at `top`. With `depth` set, it only counts if the angle gets below `depth`; otherwise the app says `shallow_message`.
+- **Rules:** each rule checks one `feature` against a limit, given as `above` or `below`.
+  - `during` is one of:
+    - `reps`: while moving;
+    - `descent` or `ascent`;
+    - `always`: also between reps;
+    - `after_rep`: once per finished rep, using rep stats: `top`, `bottom`, `end`, `rom`, `descent_s`, `ascent_s`.
+  - Frame features are listed in `gymeye/geometry.py` (`FEATURES`) and in the editor's dropdowns.
+  - `warn` rules stop a rep counting as good and silence its number; `tip`s don't.
+  - `hold` (seconds the fault must last) and `cooldown` (seconds before it repeats) are optional.
+  - `personal_tolerance` also judges the feature against the person's own typical rep, so the limit becomes the median peak of their earlier reps plus the tolerance. That's useful where the normal value depends on build.
+- **Starting position:** an optional `ready` condition (e.g. `{"feature": "torso_lean", "above": 50, "hint": "Get into the push-up position"}`) gates when reps may start.
+- **Standing baseline:** features listed in `calibrated` are measured relative to their value while standing still at the top.
+- **Validation:** every save is checked, and errors name the exact field (e.g. `rules[2].above: must be a number`).
 
 ## Computer vision notes
 
@@ -100,7 +109,7 @@ These are the parts of *Foundations of Computer Vision* (Torralba, Isola, Freema
 - Body yaw (0° faces the camera, 90° is side-on) comes from foreshortening. Under a near-orthographic camera, the image width of the shoulders and hips shrinks with |cos yaw| while torso length doesn't, so `yaw = arccos(ratio / 0.5)`; 0.5 is the ratio measured for a person facing the camera. It ignores the head, so looking at the screen while side-on still reads as side-on. MediaPipe's learned 3D depth is shown alongside for comparison (debug HUD); it drifts towards "frontal" whenever the face is visible.
 - Every angle is computed from both the 2D pixel landmarks and MediaPipe's 3D world landmarks. The debug HUD and the plots show the difference.
 - Angles are measured in pixels, not normalised coordinates, which scale x and y differently in a non-square frame.
-- Fixed offsets: some features (`Exercise.calibrated`, e.g. foot pitch) are measured relative to their own value while the user stands still at the top. This cancels a tilted stand and landmark placement together. Estimating the floor from the heel→toe line was tried and rejected: MediaPipe's heel point sits above the sole, so that line isn't parallel to the floor, and on real recordings it drifted to a −12° "tilt" and triggered false heel warnings. Baselines reset whenever the tracked side of the body switches.
+- Fixed offsets: features listed in an exercise's `calibrated` (e.g. foot pitch) are measured relative to their own value while the user stands still at the top. This cancels a tilted stand and landmark placement together. Estimating the floor from the heel→toe line was tried and rejected: MediaPipe's heel point sits above the sole, so that line isn't parallel to the floor, and on real recordings it drifted to a −12° "tilt" and triggered false heel warnings. Baselines reset whenever the tracked side of the body switches.
 - Heel raise is measured as the tilt of the heel→toe line relative to standing, not heel height over torso length. On real recordings, flat heels stayed within ±5° at depth for most frames (brief peaks to 9.5°) while lifted heels held 11–16°, so the threshold is 10°. The height measure overlapped, because the foot is short relative to the torso, so landmark jitter is a large fraction of the signal.
 
 **Ch. 47, 3D motion and its 2D projection**
