@@ -14,7 +14,10 @@ from pathlib import Path
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from gymeye import exercises, library
+from gymeye.exercises.model import ANGLE_FEATURES, DURING, SEVERITIES, VIEWS
+from gymeye.geometry import FEATURES, JOINTS
 from gymeye.pose import ensure_model
+from gymeye.reps import REP_FEATURES
 from gymeye.session import Session
 
 STATIC = Path(__file__).parent / "static"
@@ -126,6 +129,67 @@ async def list_exercises(request: web.Request) -> web.Response:
     return web.json_response([ex.info() for ex in exercises.all_exercises().values()])
 
 
+async def exercise_files(request: web.Request) -> web.Response:
+    return web.json_response({
+        "exercises": [ex.to_dict() for ex in exercises.all_exercises().values()],
+        "broken": exercises.broken_files(),
+    })
+
+
+async def exercise_schema(request: web.Request) -> web.Response:
+    describe = lambda table: [{"name": k, "unit": u, "description": d} for k, (u, d) in table.items()]
+    return web.json_response({
+        "features": describe(FEATURES),
+        "rep_features": describe(REP_FEATURES),
+        "angle_features": list(ANGLE_FEATURES),
+        "joints": list(JOINTS),
+        "during": list(DURING),
+        "views": list(VIEWS),
+        "severities": list(SEVERITIES),
+    })
+
+
+def _exercise_or_404(name: str):
+    try:
+        return exercises.get(name)
+    except KeyError:
+        raise web.HTTPNotFound(text="no such exercise") from None
+
+
+async def get_exercise(request: web.Request) -> web.Response:
+    return web.json_response(_exercise_or_404(request.match_info["name"]).to_dict())
+
+
+async def download_exercise(request: web.Request) -> web.Response:
+    exercise = _exercise_or_404(request.match_info["name"])
+    return web.Response(
+        text=json.dumps(exercise.to_dict(), indent=2, ensure_ascii=False) + "\n",
+        content_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{exercise.name}.json"'},
+    )
+
+
+async def save_exercise(request: web.Request) -> web.Response:
+    replacing = request.match_info.get("name")
+    if replacing is not None:
+        _exercise_or_404(replacing)
+    try:
+        data = await request.json()
+    except json.JSONDecodeError as err:
+        return web.json_response({"errors": [f"not valid JSON: {err}"]}, status=422)
+    try:
+        exercise = exercises.save(data, replacing=replacing)
+    except exercises.ExerciseError as err:
+        return web.json_response({"errors": err.errors}, status=422)
+    return web.json_response(exercise.to_dict(), status=200 if replacing else 201)
+
+
+async def delete_exercise(request: web.Request) -> web.Response:
+    if not exercises.delete(request.match_info["name"]):
+        raise web.HTTPNotFound(text="no such exercise")
+    return web.Response(status=204)
+
+
 def page(name: str):
     async def handler(request: web.Request) -> web.FileResponse:
         return web.FileResponse(STATIC / name, headers={"Cache-Control": "no-cache"})
@@ -160,6 +224,13 @@ def main() -> None:
         web.get("/recordings", page("recordings.html")),
         web.get("/manifest.webmanifest", page("manifest.webmanifest")),
         web.get("/api/exercises", list_exercises),
+        web.post("/api/exercises", save_exercise),
+        web.get("/api/exercises/{name}", get_exercise),
+        web.put("/api/exercises/{name}", save_exercise),
+        web.delete("/api/exercises/{name}", delete_exercise),
+        web.get("/api/exercises/{name}/file", download_exercise),
+        web.get("/api/exercise-files", exercise_files),
+        web.get("/api/exercise-schema", exercise_schema),
         web.get("/api/speech", speech),
         web.get("/api/recordings", list_recordings),
         web.get("/api/recordings/{name}", get_recording),
