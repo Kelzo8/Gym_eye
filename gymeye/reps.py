@@ -13,6 +13,16 @@ class Phase(str, Enum):
 
 
 MOVING = (Phase.DESCENDING, Phase.ASCENDING)
+
+# Per-rep stats a rule can check once a rep has finished: (unit, description), in the rep's signal units
+REP_FEATURES = {
+    "top": ("°", "Signal at the start of the rep"),
+    "bottom": ("°", "Lowest signal reached"),
+    "end": ("°", "Highest signal reached after the rep (lockout)"),
+    "rom": ("°", "Range of motion: top − bottom"),
+    "descent_s": ("s", "Time from the top to the bottom"),
+    "ascent_s": ("s", "Time from the bottom back to the top"),
+}
 ALL_PHASES = tuple(Phase)
 
 
@@ -28,6 +38,10 @@ class Rep:
     at_bottom: dict[str, float | None] = field(default_factory=dict)
     peaks: dict[str, float] = field(default_factory=dict)  # max of each `Exercise.personal` feature during the rep
     faults: set[str] = field(default_factory=set)
+
+    @property
+    def rom(self) -> float:
+        return self.top - self.bottom
 
     @property
     def descent_s(self) -> float:

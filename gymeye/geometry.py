@@ -13,6 +13,24 @@ import numpy as np
 from .pose import IDX
 
 IMAGE_UP = np.array([0.0, -1.0])
+
+# Per-frame features from extract_features: (unit, description). Exercise files may refer to these by name.
+FEATURES = {
+    "knee_angle": ("°", "Knee bend: hip–knee–ankle, 180° = straight"),
+    "hip_angle": ("°", "Hip bend: shoulder–hip–knee, 180° = straight"),
+    "elbow_angle": ("°", "Elbow bend: shoulder–elbow–wrist, 180° = straight"),
+    "body_line": ("°", "Straightness of shoulder–hip–ankle, 180° = straight"),
+    "knee_angle_3d": ("°", "Knee bend from MediaPipe's 3D landmarks"),
+    "hip_angle_3d": ("°", "Hip bend from MediaPipe's 3D landmarks"),
+    "elbow_angle_3d": ("°", "Elbow bend from MediaPipe's 3D landmarks"),
+    "body_line_3d": ("°", "Shoulder–hip–ankle straightness from MediaPipe's 3D landmarks"),
+    "torso_lean": ("°", "Torso angle from vertical: 0° upright, 90° horizontal"),
+    "hip_sag": ("torso lengths", "Hip below (+) or above (−) the shoulder–ankle line"),
+    "head_drop": ("torso lengths", "Ear below (+) or above (−) the line of the torso"),
+    "hip_depth": ("torso lengths", "Hip below (+) or above (−) knee height"),
+    "foot_pitch": ("°", "Foot tilt, heel up (+); usually calibrated to standing"),
+    "knee_past_toe": ("torso lengths", "How far the knee travels past the toes"),
+}
 # (shoulder width + hip width) / 2 / torso length in the image when facing the camera; measured ≈ 0.5
 FRONTAL_WIDTH_RATIO = 0.5
 JOINTS = ("ear", "shoulder", "elbow", "wrist", "hip", "knee", "ankle", "heel", "toe")
