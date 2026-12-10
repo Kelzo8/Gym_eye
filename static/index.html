@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0d10">
+  <title>GymEye</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page">
+    <h1>Gym<span>Eye</span></h1>
+    <p class="sub">Prop your phone on a stand and get live feedback on your form.</p>
+    <div id="exercises"></div>
+    <a class="card" href="/recordings">
+      <h2>Recordings</h2>
+      <p>Replay saved sets: skeleton, joint angles, cues and per-rep stats.</p>
+    </a>
+
+    <div class="settings">
+      <label>Camera
+        <select id="facing">
+          <option value="user">Front (see the screen)</option>
+          <option value="environment">Back</option>
+        </select>
+      </label>
+      <label>Frame size
+        <select id="width">
+          <option value="480">480 px (fastest)</option>
+          <option value="640">640 px</option>
+          <option value="960">960 px</option>
+        </select>
+      </label>
+      <label>Spoken cues
+        <select id="voice">
+          <option value="1">On</option>
+          <option value="0">Off</option>
+        </select>
+      </label>
+      <label>Debug overlay
+        <select id="debug">
+          <option value="0">Off</option>
+          <option value="1">On</option>
+        </select>
+      </label>
+    </div>
+  </main>
+
+<script src="/static/settings.js"></script>
+<script>
+const settings = loadSettings();
+for (const key of Object.keys(DEFAULT_SETTINGS)) {
+  const el = document.getElementById(key);
+  el.value = settings[key];
+  el.onchange = () => { settings[key] = el.value; saveSettings(settings); };
+}
+
+const exercisesRoot = document.getElementById('exercises');
+const cancelSlowList = whenSlow(() => {
+  exercisesRoot.innerHTML = '<p class="sub"><span class="spinner"></span>Loading exercises…</p>';
+});
+
+fetch('/api/exercises').then(r => r.json()).then(list => {
+  cancelSlowList();
+  const root = exercisesRoot;
+  root.replaceChildren();
+  for (const ex of list) {
+    const a = document.createElement('a');
+    a.className = 'card';
+    a.href = `/app?exercise=${encodeURIComponent(ex.name)}`;
+    const h = document.createElement('h2');
+    h.textContent = ex.label;
+    const d = document.createElement('p');
+    d.textContent = ex.description;
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = ex.setup_hint;
+    const opening = document.createElement('p');
+    opening.className = 'opening-label';
+    opening.innerHTML = '<span class="spinner"></span>Opening…';
+    a.onclick = () => whenSlow(() => a.classList.add('opening'));
+    a.append(h, d, hint, opening);
+    root.append(a);
+  }
+});
+
+// Coming back here restores this page from the cache, still showing the tapped card as opening
+window.addEventListener('pageshow', () => {
+  document.querySelectorAll('.card.opening').forEach(c => c.classList.remove('opening'));
+});
+// iOS Safari only applies :active styles when the page has a touch listener
+document.addEventListener('touchstart', () => {}, { passive: true });
+</script>
+</body>
+</html>

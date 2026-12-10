@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0d10">
+  <title>GymEye</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="live">
+  <div id="stage">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <div class="hud-top">
+    <div class="reps" id="reps">
+      <div class="count" id="count">0</div>
+      <div class="good" id="good">0 good</div>
+    </div>
+    <div class="status">
+      <div class="pill" id="title"></div>
+      <div class="pill"><span class="dot" id="conn"></span><span id="phase">idle</span></div>
+      <div class="pill rec" id="rec-pill" hidden>● REC</div>
+    </div>
+  </div>
+
+  <div class="debug" id="debug" hidden>
+    <table>
+      <tr><td>throughput</td><td id="d-fps">–</td></tr>
+      <tr><td>round trip</td><td id="d-rtt">–</td></tr>
+      <tr><td>decode / infer / analyse</td><td id="d-stages">–</td></tr>
+      <tr><td id="d-signal-name">angle</td><td id="d-signal">–</td></tr>
+      <tr><td>2D vs 3D</td><td id="d-3d">–</td></tr>
+      <tr><td>velocity</td><td id="d-vel">–</td></tr>
+      <tr><td>view (yaw)</td><td id="d-view">–</td></tr>
+      <tr><td>last rep</td><td id="d-rep">–</td></tr>
+    </table>
+    <canvas id="spark"></canvas>
+    <div class="legend"><b style="color:#9aa3ae">raw</b> · <b style="color:#3ddc84">filtered</b> · <b style="color:#5aa9ff">3D</b></div>
+  </div>
+
+  <div class="setup" id="setup">
+    <h3><span class="spinner" id="setup-spinner" hidden></span><span id="setup-title">Setup</span></h3>
+    <div id="setup-messages"><p id="setup-hint" class="hint"></p></div>
+    <button class="primary" id="start">Start camera</button>
+  </div>
+
+  <div class="bottom">
+    <div class="toasts" id="toasts"></div>
+    <div class="controls">
+      <a href="/" class="nav-home"><button>‹ Back</button></a>
+      <button id="toggle">Start</button>
+      <button id="reset">Reset</button>
+      <button id="record">Record</button>
+      <button id="voice">Voice</button>
+      <button id="debug-toggle">Debug</button>
+    </div>
+  </div>
+
+  <div class="summary" id="summary" hidden>
+    <div class="sheet">
+      <h2 id="summary-title">Session summary</h2>
+      <div class="totals">
+        <div class="stat"><b id="summary-reps">0</b><span>reps</span></div>
+        <div class="stat"><b id="summary-good">0</b><span>good reps</span></div>
+        <div class="stat" id="summary-missed-stat"><b id="summary-missed">0</b><span>not counted</span></div>
+      </div>
+      <div class="summary-issues">
+        <h3>Form issues</h3>
+        <ul id="summary-issues"></ul>
+      </div>
+      <div class="summary-reps" id="summary-reps-section">
+        <h3>Each rep</h3>
+        <div class="strip" id="summary-strip"></div>
+      </div>
+      <div class="actions">
+        <a href="/" class="nav-home"><button>Done</button></a>
+        <button class="primary" id="summary-again">Go again</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/static/settings.js"></script>
+<script src="/static/skeleton.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
