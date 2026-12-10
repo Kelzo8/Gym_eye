@@ -1,0 +1,9 @@
+models/*.task
+recordings/
+cache/
+.venv/
+__pycache__/
+*.png
+!static/*.png
+.pytest_cache/
+.DS_Store
