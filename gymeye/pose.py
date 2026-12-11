@@ -21,6 +21,10 @@ LANDMARKS = (
 IDX = {name: i for i, name in enumerate(LANDMARKS)}
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+DEFAULT_MODEL = "full"
+# Detection, presence and tracking threshold. Lower values keep tracking people whose face is hidden
+# but let unreliable poses through; 0.5 counted reps best across the labelled occlusion clips
+DEFAULT_CONFIDENCE = 0.5
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
     "pose_landmarker_{v}/float16/latest/pose_landmarker_{v}.task"
@@ -53,11 +57,14 @@ class Pose:
 
 
 class PoseEstimator:
-    def __init__(self, variant: str = "full") -> None:
+    def __init__(self, variant: str = DEFAULT_MODEL, confidence: float = DEFAULT_CONFIDENCE) -> None:
         options = vision.PoseLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(ensure_model(variant))),
             running_mode=vision.RunningMode.VIDEO,
             num_poses=1,
+            min_pose_detection_confidence=confidence,
+            min_pose_presence_confidence=confidence,
+            min_tracking_confidence=confidence,
         )
         self._landmarker = vision.PoseLandmarker.create_from_options(options)
         self._last_ts = -1

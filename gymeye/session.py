@@ -13,7 +13,7 @@ import numpy as np
 
 from . import exercises
 from .analysis import Analyzer, FilterParams
-from .pose import Pose, PoseEstimator
+from .pose import DEFAULT_CONFIDENCE, DEFAULT_MODEL, Pose, PoseEstimator
 
 RECORDINGS_DIR = Path(__file__).resolve().parent.parent / "recordings"
 
@@ -82,9 +82,9 @@ def replay(exercise: str, frames, params: FilterParams | None = None) -> list[di
 
 
 class Session:
-    def __init__(self, exercise: str, variant: str = "full") -> None:
+    def __init__(self, exercise: str, variant: str = DEFAULT_MODEL, confidence: float = DEFAULT_CONFIDENCE) -> None:
         self.exercise = exercises.get(exercise)
-        self.estimator = PoseEstimator(variant)
+        self.estimator = PoseEstimator(variant, confidence)
         self.analyzer = Analyzer(self.exercise)
         self.recorder: Recorder | None = None
 

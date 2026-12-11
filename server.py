@@ -16,7 +16,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 from gymeye import exercises, library
 from gymeye.exercises.model import ANGLE_FEATURES, DURING, SEVERITIES, VIEWS
 from gymeye.geometry import FEATURES, JOINTS
-from gymeye.pose import ensure_model
+from gymeye.pose import DEFAULT_CONFIDENCE, DEFAULT_MODEL, ensure_model
 from gymeye.reps import REP_FEATURES
 from gymeye.session import Session
 
@@ -35,7 +35,7 @@ async def session_ws(request: web.Request) -> web.WebSocketResponse:
     await ws.prepare(request)
     request.app["websockets"].add(ws)
     loop = asyncio.get_running_loop()
-    session = await loop.run_in_executor(None, Session, name, request.app["model"])
+    session = await loop.run_in_executor(None, Session, name, request.app["model"], request.app["confidence"])
     print(f"session started: {request.remote} ({name})")
     await ws.send_json({"type": "ready", "exercise": session.exercise.info()})
     try:
@@ -210,12 +210,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--model", choices=["lite", "full", "heavy"], default="full")
+    parser.add_argument("--model", choices=["lite", "full", "heavy"], default=DEFAULT_MODEL)
+    parser.add_argument("--confidence", type=float, default=DEFAULT_CONFIDENCE,
+                        help="pose detection/tracking threshold; lower keeps tracking partly hidden people")
     args = parser.parse_args()
 
     ensure_model(args.model)
     app = web.Application(middlewares=[revalidate_static])
     app["model"] = args.model
+    app["confidence"] = args.confidence
     app["websockets"] = weakref.WeakSet()
     app.on_shutdown.append(close_websockets)
     app.add_routes([
