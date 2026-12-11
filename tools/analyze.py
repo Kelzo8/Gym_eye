@@ -17,12 +17,14 @@ from pathlib import Path
 import numpy as np
 
 from gymeye.analysis import FilterParams
+from gymeye.pose import DEFAULT_CONFIDENCE, DEFAULT_MODEL
 from gymeye.session import RECORDINGS_DIR, Recorder, read_recording, replay
 
 MAX_WIDTH = 640  # match what the phone streams
 
 
-def run_video(video: Path, exercise: str, out: Path, model: str = "full") -> Path:
+def run_video(video: Path, exercise: str, out: Path, model: str = DEFAULT_MODEL,
+              confidence: float = DEFAULT_CONFIDENCE) -> Path:
     import cv2
 
     from gymeye.analysis import Analyzer
@@ -33,7 +35,7 @@ def run_video(video: Path, exercise: str, out: Path, model: str = "full") -> Pat
     if not cap.isOpened():
         raise SystemExit(f"cannot open {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    estimator = PoseEstimator(model)
+    estimator = PoseEstimator(model, confidence)
     analyzer = Analyzer(exercises.get(exercise))
     recorder = Recorder(out, exercise, source=str(video))
     frame_idx = 0
@@ -141,15 +143,19 @@ def sweep(recording: Path) -> None:
         print(f"{min_cutoff:>10} {beta:>6} {jitter:>9.3f} {lag * 1000:>7.0f} {results[-1]['reps']:>5}")
 
 
-def evaluate(labels: Path, model: str) -> None:
-    """labels.csv columns: video, exercise, reps, faults (semicolon-separated rule ids expected to fire)."""
+def evaluate(labels: Path, model: str, confidence: float) -> None:
+    """labels.csv columns: video, exercise, reps, faults (semicolon-separated rule ids expected to fire).
+
+    Also reports setup nags: the share of frames during the set (first rep start to last rep end) that
+    showed a setup message, such as "Turn side-on", which would cover the screen mid-set.
+    """
     rows = list(csv.DictReader(labels.open()))
-    errors, tp, fp, fn = [], Counter(), Counter(), Counter()
+    errors, nags, tp, fp, fn = [], [], Counter(), Counter(), Counter()
     for row in rows:
         video = (labels.parent / row["video"]).resolve()
         rec = RECORDINGS_DIR / "eval" / f"{video.stem}.jsonl"
         if not rec.exists():
-            run_video(video, row["exercise"], rec, model)
+            run_video(video, row["exercise"], rec, model, confidence)
         meta, frames = read_recording(rec)
         results = replay(row["exercise"], frames)
         reps = results[-1]["reps"] if results else 0
@@ -162,10 +168,16 @@ def evaluate(labels: Path, model: str) -> None:
         for f in expected - fired:
             fn[f] += 1
         errors.append(reps - int(row["reps"]))
-        print(f"{row['video']:<30} reps {reps:>3} / {row['reps']:<3} faults fired {sorted(fired)} expected {sorted(expected)}")
+        moving = [i for i, r in enumerate(results) if r["phase"] != "top"]
+        in_set = results[moving[0]:moving[-1] + 1] if moving else []
+        nag = np.mean([bool(r["setup"]["messages"]) for r in in_set]) if in_set else 0.0
+        nags.append(nag)
+        print(f"{row['video']:<16} reps {reps:>2} / {row['reps']:<2} nag {nag:4.0%}  "
+              f"faults fired {sorted(fired)} expected {sorted(expected)}")
 
     errors = np.array(errors)
     print(f"\nrep count: exact {np.mean(errors == 0):.0%}, MAE {np.mean(np.abs(errors)):.2f} over {len(rows)} clips")
+    print(f"setup nags during sets: mean {np.mean(nags):.0%}, worst {np.max(nags):.0%}")
     print(f"{'fault':<16} {'precision':>9} {'recall':>7}")
     for f in sorted(set(tp) | set(fp) | set(fn)):
         p = tp[f] / (tp[f] + fp[f]) if tp[f] + fp[f] else float("nan")
@@ -181,7 +193,8 @@ def main() -> None:
     p.add_argument("video", type=Path)
     p.add_argument("--exercise", default="squat")
     p.add_argument("--out", type=Path)
-    p.add_argument("--model", default="full", choices=["lite", "full", "heavy"])
+    p.add_argument("--model", default=DEFAULT_MODEL, choices=["lite", "full", "heavy"])
+    p.add_argument("--confidence", type=float, default=DEFAULT_CONFIDENCE)
     p.add_argument("--plot", action="store_true")
 
     p = sub.add_parser("plot", help="plot a recording")
@@ -195,11 +208,13 @@ def main() -> None:
 
     p = sub.add_parser("eval", help="evaluate against a labels CSV")
     p.add_argument("labels", type=Path)
-    p.add_argument("--model", default="full", choices=["lite", "full", "heavy"])
+    p.add_argument("--model", default=DEFAULT_MODEL, choices=["lite", "full", "heavy"])
+    p.add_argument("--confidence", type=float, default=DEFAULT_CONFIDENCE)
 
     args = parser.parse_args()
     if args.cmd == "run":
-        out = run_video(args.video, args.exercise, args.out or RECORDINGS_DIR / f"{args.video.stem}.jsonl", args.model)
+        out = run_video(args.video, args.exercise, args.out or RECORDINGS_DIR / f"{args.video.stem}.jsonl", args.model,
+                       args.confidence)
         if args.plot:
             plot(out, FilterParams(), None)
     elif args.cmd == "plot":
@@ -207,7 +222,7 @@ def main() -> None:
     elif args.cmd == "sweep":
         sweep(args.recording)
     elif args.cmd == "eval":
-        evaluate(args.labels, args.model)
+        evaluate(args.labels, args.model, args.confidence)
 
 
 if __name__ == "__main__":
