@@ -1,0 +1,123 @@
+{
+  "about": "Computer-generated occlusions of clean, hand-labelled clips. Regenerate with: uv run tools/occlude.py. Coordinates are fractions of the (portrait, 640 px wide) frame; sizes are in torso lengths. Each variant keeps its source clip's reps and faults. 'known_failure' variants document current limits and run as strict expected failures; 'max_nag' allows setup messages during the set where the model's doubt is genuine.",
+  "variants": [
+    {
+      "name": "pushup_feet_cropped",
+      "source": "IMG_6766.MOV",
+      "exercise": "pushup",
+      "reps": 3,
+      "faults": [],
+      "occluder": {
+        "kind": "crop",
+        "right": 0.74
+      },
+      "what": "camera closer: frame ends just before the ankles"
+    },
+    {
+      "name": "pushup_legs_cropped",
+      "source": "IMG_6766.MOV",
+      "exercise": "pushup",
+      "reps": 3,
+      "faults": [],
+      "occluder": {
+        "kind": "crop",
+        "right": 0.56
+      },
+      "what": "frame ends before the knees"
+    },
+    {
+      "name": "pushup_chair_over_shins",
+      "source": "IMG_6766.MOV",
+      "exercise": "pushup",
+      "reps": 3,
+      "faults": [],
+      "occluder": {
+        "kind": "box",
+        "x0": 0.6,
+        "y0": 0.55,
+        "x1": 0.92,
+        "y1": 0.78
+      },
+      "what": "a fixed object in front of the lower legs"
+    },
+    {
+      "name": "pushup_face_hidden",
+      "source": "IMG_6766.MOV",
+      "exercise": "pushup",
+      "reps": 3,
+      "faults": [],
+      "occluder": {
+        "kind": "follow",
+        "joint": "ear",
+        "shape": "rect",
+        "size": 0.35
+      },
+      "what": "a box that follows the head",
+      "known_failure": "With the face hidden the arm landmarks become erratic (the elbow angle jumps 70°+ between frames): 1 of 3 reps counted and one false 'Go lower'."
+    },
+    {
+      "name": "pushup_hips_hidden",
+      "source": "IMG_6766.MOV",
+      "exercise": "pushup",
+      "reps": 3,
+      "faults": [],
+      "occluder": {
+        "kind": "follow",
+        "joint": "hip",
+        "shape": "rect",
+        "size": 0.3
+      },
+      "what": "a box that follows the hips"
+    },
+    {
+      "name": "squat_plate_over_hands",
+      "source": "IMG_6761.MOV",
+      "exercise": "squat",
+      "reps": 2,
+      "faults": [],
+      "occluder": {
+        "kind": "follow",
+        "joint": "wrist",
+        "shape": "disc",
+        "size": 0.45
+      },
+      "what": "a weight plate held at the hands, hiding hands, forearms and face",
+      "known_failure": "MediaPipe loses the person in 55% of frames with the face and hands hidden (BlazePose finds people by their face and upper body): 1 of 2 reps counted."
+    },
+    {
+      "name": "squat_bag_over_torso",
+      "source": "IMG_6763.MOV",
+      "exercise": "squat",
+      "reps": 2,
+      "faults": [
+        "heels"
+      ],
+      "occluder": {
+        "kind": "follow",
+        "joint": "shoulder",
+        "shape": "rect",
+        "size": 0.5,
+        "offset": [
+          0.15,
+          0.35
+        ]
+      },
+      "what": "a bag hugged to the chest, hiding torso and arms; the heels still lift",
+      "max_nag": 0.3,
+      "nag_why": "With the hips covered the model loses confidence in the knees, so 'Get your knee in frame' shows for about a second between reps; both reps and the heel fault are still caught."
+    },
+    {
+      "name": "squat_head_cropped",
+      "source": "IMG_6761.MOV",
+      "exercise": "squat",
+      "reps": 2,
+      "faults": [],
+      "occluder": {
+        "kind": "crop",
+        "top": 0.36
+      },
+      "what": "frame starts below the shoulders: head and shoulders out of frame",
+      "known_failure": "MediaPipe loses the person in 54% of frames once the head is out of frame: no reps counted (none falsely either)."
+    }
+  ]
+}
