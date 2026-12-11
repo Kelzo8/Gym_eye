@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from ..geometry import FEATURES, JOINTS
 from ..reps import ALL_PHASES, MOVING, REP_FEATURES, Phase, Rep
 
-FORMAT = 1
+# Format 2 adds depth conditions on other features. Files are written with the lowest format that
+# holds them, so a server too old to read one says so instead of rejecting a field
+FORMAT = 2
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 VIEWS = ("side", "front", "any")
 SEVERITIES = ("warn", "tip")
@@ -165,7 +167,7 @@ class Exercise:
             reps["depth"] = self.depth.to_dict() if isinstance(self.depth, Condition) else self.depth
             reps["shallow_message"] = self.shallow_message
         d = {
-            "format": FORMAT,
+            "format": 2 if isinstance(self.depth, Condition) else 1,
             "name": self.name,
             "label": self.label,
             "description": self.description,
@@ -188,8 +190,8 @@ def parse(data: object) -> Exercise:
     if not isinstance(data, dict):
         raise ExerciseError(["the file must contain a JSON object"])
 
-    if data.get("format", FORMAT) != FORMAT:
-        errors.append(f"format: this version of GymEye reads format {FORMAT}")
+    if data.get("format", 1) not in range(1, FORMAT + 1):
+        errors.append(f"format: this version of GymEye reads formats up to {FORMAT}; update it to load this file")
     name = v.text(data, "name", "name")
     if name and not NAME.match(name):
         errors.append("name: use 1–40 lowercase letters, digits, - or _, starting with a letter or digit")

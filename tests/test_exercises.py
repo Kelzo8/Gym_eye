@@ -78,3 +78,16 @@ def test_broken_files_are_reported_not_loaded(tmp_path, monkeypatch):
     broken = exercises.broken_files()
     assert "not valid JSON" in broken["bad.json"][0]
     assert "squat.json" in broken["wrongname.json"][0]
+
+
+def test_newer_formats_are_reported_as_such():
+    data = _squat_data()
+    data["format"] = 99
+    with pytest.raises(ExerciseError, match="formats up to"):
+        parse(data)
+
+
+def test_files_use_the_lowest_format_that_holds_them():
+    pushup = json.loads((SHIPPED / "pushup.json").read_text())
+    assert parse(pushup).to_dict()["format"] == 1
+    assert parse(_squat_data()).to_dict()["format"] == 2
