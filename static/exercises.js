@@ -339,17 +339,32 @@ function repsSection() {
 
   const depthOn = h('input', { type: 'checkbox' });
   depthOn.checked = reps.depth != null;
+  // Depth is either an angle on the counting signal or a condition on another measurement (e.g. hip height)
+  const depthBy = { value: typeof reps.depth === 'object' && reps.depth ? 'feature' : 'signal' };
+  const depthRule = h('div');
+  const renderDepthRule = () => {
+    depthRule.replaceChildren(depthBy.value === 'signal'
+      ? field('Counting angle must get below (°)', numberInput(reps, 'depth'))
+      : conditionFields(reps.depth, false, false));
+  };
   const depthFields = h('div', { class: 'indent' },
-    field('Must get below (°)', numberInput(reps, 'depth')),
+    field('Judged by', select(depthBy, 'value', [['signal', 'the counting angle'], ['feature', 'another measurement']], value => {
+      reps.depth = value === 'signal' ? Math.round((reps.start_above ?? 140) - 50) : { feature: 'hip_depth', above: -0.2 };
+      renderDepthRule();
+    })),
+    depthRule,
     field('Message when a rep is too shallow', textInput(reps, 'shallow_message', { placeholder: 'Go lower: that rep didn\'t count' })));
   depthFields.hidden = !depthOn.checked;
   depthOn.onchange = () => {
     if (depthOn.checked) reps.depth = reps.depth ?? Math.round((reps.start_above ?? 140) - 50);
     else delete reps.depth;
+    depthBy.value = typeof reps.depth === 'object' && reps.depth ? 'feature' : 'signal';
+    depthFields.querySelector('select').value = depthBy.value;
+    renderDepthRule();
     depthFields.hidden = !depthOn.checked;
-    depthFields.querySelector('input').value = reps.depth ?? '';
     markDirty();
   };
+  if (depthOn.checked) renderDepthRule();
 
   const readyOn = h('input', { type: 'checkbox' });
   readyOn.checked = Boolean(draft.ready);
