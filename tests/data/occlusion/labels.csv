@@ -1,0 +1,10 @@
+recording,exercise,reps,faults,occlusion
+IMG_6766.jsonl.gz,pushup,3,,none
+IMG_6756.jsonl.gz,pushup,2,,feet and lower shins out of frame
+IMG_6757.jsonl.gz,pushup,2,,legs out of frame from the knees
+IMG_6758.jsonl.gz,squat,2,,tote bag hides arms shoulders and head
+IMG_6759.jsonl.gz,squat,2,heels;knees_forward,tote bag hides arms shoulders and head
+IMG_6760.jsonl.gz,squat,0,shallow,tote bag hides arms shoulders and head
+IMG_6761.jsonl.gz,squat,2,,bag behind head; arms raised
+IMG_6763.jsonl.gz,squat,2,heels,bag behind head; arms raised
+IMG_6764.jsonl.gz,squat,0,shallow,bag behind head; arms raised
