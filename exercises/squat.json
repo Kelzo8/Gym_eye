@@ -10,7 +10,7 @@
     "top": 165,
     "start_above": 145,
     "min_range": 30,
-    "depth": 100,
+    "depth": {"feature": "hip_depth", "above": -0.2},
     "shallow_message": "Go lower: get your hips down to knee height. That one didn't count"
   },
   "required": ["shoulder", "hip", "knee", "ankle", "heel", "toe"],

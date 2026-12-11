@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .exercises import Context, Exercise
+from .exercises.model import Condition
 from .filters import Derivative, LandmarkSmoother, OneEuroFilter
 from .geometry import (FEATURE_JOINTS, body_yaw, body_yaw_3d, classify_view, extract_features, framing,
                        in_frame_visibility, pick_side, side_indices)
@@ -20,6 +21,7 @@ CALIBRATION_RATE = 0.05  # per-frame update rate for standing baselines
 # Right after the person is found again the model works from a fresh detection, and joint angles
 # can jump by tens of degrees for a few frames; those aren't used for counting
 REACQUIRE_S = 0.2
+DEPTH_HOLD_S = 0.1  # depth must be held over this long (and at least two frames) so a glitch can't make a rep "deep"
 NOTE_SETTLE_S = 0.5  # a changed "can't see" note must hold this long before it replaces the shown one
 
 
@@ -37,7 +39,8 @@ class Analyzer:
         self.smoother = LandmarkSmoother(self.params.min_cutoff, self.params.beta)
         self.derivative = Derivative(self.params.velocity_cutoff)
         self.yaw_filter = OneEuroFilter(min_cutoff=1.0)
-        self.counter = RepCounter(exercise.up_threshold, exercise.start_min, exercise.min_rom, exercise.depth)
+        self.counter = RepCounter(exercise.up_threshold, exercise.start_min, exercise.min_rom,
+                                  self._deep_enough if exercise.depth is not None else None)
         self.side: str | None = None
         self.view: str | None = None
         self.baseline: dict[str, float] = {}
@@ -56,6 +59,7 @@ class Analyzer:
         self.signal_joints = tuple(dict.fromkeys(FEATURE_JOINTS.get(exercise.signal, ()) + FEATURE_JOINTS.get(ready_feature, ())))
         self._stance_messages: list[str] = []
         self._lost_at: float | None = None
+        self._depth_window: list[tuple[float, float]] = []
         self._found_at = -math.inf
         self._lost_this_rep = False
         self._note: str | None = None
@@ -113,7 +117,8 @@ class Analyzer:
 
         value = features.get(self.ex.signal)
         fast = raw.get(self.ex.signal)
-        if t - self._found_at < REACQUIRE_S:
+        reacquiring = t - self._found_at < REACQUIRE_S
+        if reacquiring:
             value = fast = None
             if self.counter.current is not None:
                 self._lost_this_rep = True
@@ -125,21 +130,35 @@ class Analyzer:
                 events.append(self._announce(rep))
             elif kind == "start":
                 self._lost_this_rep = False
+                self._depth_window = []
                 # Cooldowns stop a cue repeating within a rep; a fault in a new rep should always be heard
                 self._last_fired.clear()
             elif kind == "final":
                 events += self._finish_rep(rep, features, velocity)
-            elif kind == "shallow" and not self._lost_this_rep:
-                # Tracking dropped during the rep, so its true depth wasn't seen and "go lower" would be a guess
+            elif kind == "shallow" and not self._lost_this_rep and self._deep_enough(rep) is not None:
+                # If tracking dropped or the depth was never measured, "go lower" would be a guess; the rep
+                # just isn't counted
                 self.shallow += 1
                 events.append({"id": "shallow", "message": self.ex.shallow_message, "severity": "warn"})
-        if self.counter.current is not None:
+        if self.counter.current is not None and not reacquiring:
             rep = self.counter.current
             if rep.t_bottom == t:
                 rep.at_bottom = dict(features)
             for name in self.ex.personal:
                 if features.get(name) is not None:
                     rep.peaks[name] = max(rep.peaks.get(name, features[name]), features[name])
+            depth = self.ex.depth
+            if isinstance(depth, Condition) and features.get(depth.feature) is not None:
+                # The last DEPTH_HOLD_S of frames, but always at least the previous one, so it works at low frame rates
+                recent = [(wt, v) for wt, v in self._depth_window if t - wt <= DEPTH_HOLD_S]
+                self._depth_window = (recent or self._depth_window[-1:]) + [(t, features[depth.feature])]
+                if len(self._depth_window) >= 2:
+                    # The least extreme value over the window is the depth that was actually held
+                    values = [v for _, v in self._depth_window]
+                    held = min(values) if depth.above else max(values)
+                    deepest = rep.extremes.get(depth.feature)
+                    if deepest is None or (held > deepest if depth.above else held < deepest):
+                        rep.extremes[depth.feature] = held
 
         active = []
         if not messages or self.counter.phase is not Phase.TOP:
@@ -247,7 +266,8 @@ class Analyzer:
             # Getting into or out of position can look like the start of a rep (e.g. piking up to stand after
             # push-ups). Faults are only reported once the rep is deep enough to count; anything still wrong
             # at that point fires immediately
-            if rep is None or not self._deep_enough(rep):
+            if rep is None or not (self._deep_enough(rep) if self.ex.depth is not None
+                                   else rep.top - rep.bottom >= self.ex.min_rom):
                 continue
             rep.faults.add(rule.id)
             if t - self._last_fired.get(rule.id, -math.inf) >= rule.cooldown:
@@ -255,10 +275,13 @@ class Analyzer:
                 events.append(_event(rule))
         return active
 
-    def _deep_enough(self, rep: Rep) -> bool:
-        if self.ex.depth is not None:
-            return rep.bottom <= self.ex.depth
-        return rep.top - rep.bottom >= self.ex.min_rom
+    def _deep_enough(self, rep: Rep) -> bool | None:
+        """Whether the rep has reached the exercise's depth so far; None if its depth feature was never seen."""
+        depth = self.ex.depth
+        if isinstance(depth, Condition):
+            deepest = rep.extremes.get(depth.feature)
+            return None if deepest is None else depth.met_by(deepest)
+        return rep.bottom <= depth
 
     def _finish_rep(self, rep: Rep, features: dict, velocity: float | None) -> list[dict]:
         events = []

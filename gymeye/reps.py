@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Callable
 
 
 class Phase(str, Enum):
@@ -37,6 +38,7 @@ class Rep:
     end: float = 0.0  # highest angle reached after the rep, i.e. the lockout
     at_bottom: dict[str, float | None] = field(default_factory=dict)
     peaks: dict[str, float] = field(default_factory=dict)  # max of each `Exercise.personal` feature during the rep
+    extremes: dict[str, float] = field(default_factory=dict)  # deepest value of a depth feature during the rep
     faults: set[str] = field(default_factory=set)
 
     @property
@@ -71,13 +73,14 @@ class RepCounter:
     vanishing silently; it just isn't counted. Hysteresis comes from `start_drop` and `turn_velocity`.
     """
 
-    def __init__(self, up_threshold: float, start_min: float, min_rom: float, depth: float | None = None,
+    def __init__(self, up_threshold: float, start_min: float, min_rom: float,
+                 deep_enough: Callable[[Rep], bool | None] | None = None,
                  start_drop: float = 12.0,
                  turn_velocity: float = 15.0, settle_s: float = 0.4, finish_fraction: float = 0.75) -> None:
         self.up_threshold = up_threshold
         self.start_min = start_min
         self.min_rom = min_rom
-        self.depth = depth
+        self.deep_enough = deep_enough
         self.start_drop = start_drop
         self.turn_velocity = turn_velocity
         self.settle_s = settle_s
@@ -96,8 +99,8 @@ class RepCounter:
                fast: float | None = None) -> list[tuple[str, Rep]]:
         """`fast` is an unsmoothed copy of `value`, used only to notice the top of a rep sooner.
 
-        Returns events: ("start", rep), ("count", rep), ("shallow", rep) for an attempt that didn't reach
-        `depth`, ("abort", rep) for a twitch smaller than `min_rom`, and ("final", rep) once lockout is known."""
+        Returns events: ("start", rep), ("count", rep), ("shallow", rep) for an attempt that
+        `deep_enough` doesn't confirm (False, or None for "can't tell"), ("abort", rep) for a twitch smaller than `min_rom`, and ("final", rep) once lockout is known."""
         events: list[tuple[str, Rep]] = []
         if value is None or velocity is None:
             return events
@@ -143,7 +146,7 @@ class RepCounter:
             risen = (self._ascent_peak - rep.bottom) / max(rep.top - rep.bottom, 1e-6)
             if self._ascent_peak >= self.up_threshold or (risen >= self.finish_fraction and velocity < self.turn_velocity):
                 rep.t_end, rep.end = t, self._ascent_peak
-                if self.depth is not None and rep.bottom > self.depth:
+                if self.deep_enough is not None and not self.deep_enough(rep):
                     events.append(("shallow", rep))
                     self._reset_top(self._ascent_peak, t)
                     return events

@@ -63,6 +63,9 @@ class Condition:
     limit: float
     tolerance: float | None = None
 
+    def met_by(self, value: float) -> bool:
+        return value > self.limit if self.above else value < self.limit
+
     def holds(self, ctx: Context, after_rep: bool = False) -> bool:
         value = ctx.value(self.feature, after_rep)
         if value is None:
@@ -121,7 +124,9 @@ class Exercise:
     up_threshold: float  # reaching this on the way up completes a rep early
     start_min: float  # a rep can only start from above this
     min_rom: float = 30.0  # a movement smaller than this is a wobble, not a rep
-    depth: float | None = None  # a rep only counts if the signal gets below this
+    # A rep only counts if it gets deep enough: the signal below this angle, or a condition on another
+    # feature met at the rep's deepest point (e.g. hip within reach of knee height)
+    depth: float | Condition | None = None
     shallow_message: str = "Go lower: that rep didn't count"
     description: str = ""
     setup_hint: str = ""
@@ -157,7 +162,7 @@ class Exercise:
     def to_dict(self) -> dict:
         reps = {"signal": self.signal, "top": self.up_threshold, "start_above": self.start_min, "min_range": self.min_rom}
         if self.depth is not None:
-            reps["depth"] = self.depth
+            reps["depth"] = self.depth.to_dict() if isinstance(self.depth, Condition) else self.depth
             reps["shallow_message"] = self.shallow_message
         d = {
             "format": FORMAT,
@@ -201,10 +206,13 @@ def parse(data: object) -> Exercise:
     top = v.number(reps, "top", "reps.top", 0, 180)
     start = v.number(reps, "start_above", "reps.start_above", 0, 180)
     min_rom = v.number(reps, "min_range", "reps.min_range", 1, 180, default=30.0)
-    depth = v.number(reps, "depth", "reps.depth", 0, 180, optional=True)
+    if isinstance(reps.get("depth"), dict):
+        depth = v.condition(reps["depth"], "reps.depth", FEATURES, allow_personal=False)
+    else:
+        depth = v.number(reps, "depth", "reps.depth", 0, 180, optional=True)
     if top is not None and start is not None and start > top:
         errors.append("reps.start_above: must not be above reps.top")
-    if depth is not None and start is not None and depth >= start:
+    if isinstance(depth, float) and start is not None and depth >= start:
         errors.append("reps.depth: must be below reps.start_above")
 
     ready, ready_hint = None, ""
