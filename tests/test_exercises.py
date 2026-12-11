@@ -53,7 +53,6 @@ def test_personal_tolerance_tightens_limit_to_typical():
 
 def test_save_and_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(exercises, "EXERCISES_DIR", tmp_path)
-    monkeypatch.setattr(exercises, "_signature", None)
     data = _squat_data()
     data["name"], data["label"] = "goblet", "Goblet squat"
     exercises.save(data)
@@ -73,7 +72,6 @@ def test_save_and_delete(tmp_path, monkeypatch):
 
 def test_broken_files_are_reported_not_loaded(tmp_path, monkeypatch):
     monkeypatch.setattr(exercises, "EXERCISES_DIR", tmp_path)
-    monkeypatch.setattr(exercises, "_signature", None)
     (tmp_path / "bad.json").write_text("{not json")
     (tmp_path / "wrongname.json").write_text(json.dumps(_squat_data()))
     assert exercises.all_exercises() == {}
