@@ -392,6 +392,33 @@ button.danger-outline { border-color: var(--warn); color: var(--warn); backgroun
 .rep-table td { padding: 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .rep-table tbody tr { cursor: pointer; }
 
+/* Home */
+
+.home-section { margin-top: 26px; }
+.home .sub { margin-bottom: 4px; }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.section-head h2 { margin: 0; font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.section-actions { display: flex; gap: 6px; }
+a.button.small { padding: 7px 12px; font-size: 0.9rem; }
+.settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.settings select { width: 100%; min-width: 0; }
+.home .settings { margin-top: 0; background: var(--panel-solid); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+.row-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 13px 14px;
+  margin-bottom: 8px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.row-link .meta { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.row-link:active { border-color: var(--accent); }
+
 /* Exercise manager */
 
 a.button, label.button {

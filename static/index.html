@@ -12,46 +12,63 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="page">
+  <main class="page home">
     <h1>Gym<span>Eye</span></h1>
     <p class="sub">Prop your phone on a stand and get live feedback on your form.</p>
-    <div id="exercises"></div>
-    <a class="card" href="/exercises">
-      <h2>Exercises</h2>
-      <p>Add, edit, import and export exercises and their form rules.</p>
-    </a>
-    <a class="card" href="/recordings">
-      <h2>Recordings</h2>
-      <p>Replay saved sets: skeleton, joint angles, cues and per-rep stats.</p>
-    </a>
 
-    <div class="settings">
-      <label>Camera
-        <select id="facing">
-          <option value="user">Front (see the screen)</option>
-          <option value="environment">Back</option>
-        </select>
-      </label>
-      <label>Frame size
-        <select id="width">
-          <option value="480">480 px (fastest)</option>
-          <option value="640">640 px</option>
-          <option value="960">960 px</option>
-        </select>
-      </label>
-      <label>Spoken cues
-        <select id="voice">
-          <option value="1">On</option>
-          <option value="0">Off</option>
-        </select>
-      </label>
-      <label>Debug overlay
-        <select id="debug">
-          <option value="0">Off</option>
-          <option value="1">On</option>
-        </select>
-      </label>
-    </div>
+    <section class="home-section" aria-labelledby="exercises-title">
+      <div class="section-head">
+        <h2 id="exercises-title">Exercises</h2>
+        <div class="section-actions">
+          <a class="button small" href="/exercises#new">+ Add new</a>
+          <a class="button small" href="/exercises">Manage</a>
+        </div>
+      </div>
+      <div id="exercises"></div>
+    </section>
+
+    <section class="home-section" aria-labelledby="recordings-title">
+      <div class="section-head">
+        <h2 id="recordings-title">Recordings</h2>
+        <div class="section-actions">
+          <a class="button small" href="/recordings">View all</a>
+        </div>
+      </div>
+      <div id="recent"></div>
+    </section>
+
+    <section class="home-section" aria-labelledby="settings-title">
+      <div class="section-head">
+        <h2 id="settings-title">Settings</h2>
+      </div>
+      <div class="settings">
+        <label>Camera
+          <select id="facing">
+            <option value="user">Front</option>
+            <option value="environment">Back</option>
+          </select>
+        </label>
+        <label>Frame size
+          <select id="width">
+            <option value="480">480 px (fastest)</option>
+            <option value="640">640 px</option>
+            <option value="960">960 px</option>
+          </select>
+        </label>
+        <label>Spoken cues
+          <select id="voice">
+            <option value="1">On</option>
+            <option value="0">Off</option>
+          </select>
+        </label>
+        <label>Debug overlay
+          <select id="debug">
+            <option value="0">Off</option>
+            <option value="1">On</option>
+          </select>
+        </label>
+      </div>
+    </section>
   </main>
 
 <script src="/static/settings.js"></script>
@@ -72,6 +89,12 @@ fetch('/api/exercises').then(r => r.json()).then(list => {
   cancelSlowList();
   const root = exercisesRoot;
   root.replaceChildren();
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.className = 'sub';
+    p.textContent = 'No exercises yet. Add one to get started.';
+    root.append(p);
+  }
   for (const ex of list) {
     const a = document.createElement('a');
     a.className = 'card';
@@ -90,6 +113,46 @@ fetch('/api/exercises').then(r => r.json()).then(list => {
     a.append(h, d, hint, opening);
     root.append(a);
   }
+});
+
+const RECENT = 3;
+const recentRoot = document.getElementById('recent');
+const cancelSlowRecent = whenSlow(() => {
+  recentRoot.innerHTML = '<p class="sub"><span class="spinner"></span>Loading recordings…</p>';
+});
+
+fetch('/api/recordings').then(r => r.json()).then(list => {
+  cancelSlowRecent();
+  recentRoot.replaceChildren();
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.className = 'sub';
+    p.textContent = 'No recordings yet. Press Record during a set to save one.';
+    recentRoot.append(p);
+    return;
+  }
+  for (const item of list.slice(0, RECENT)) {
+    const a = document.createElement('a');
+    a.className = 'row-link';
+    a.href = `/recordings#${encodeURIComponent(item.name)}`;
+    const title = document.createElement('span');
+    title.textContent = `${item.label} · ${new Date(item.started).toLocaleString(undefined,
+      { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = `${item.summary.reps} reps (${item.summary.good_reps} good)`;
+    a.append(title, meta);
+    recentRoot.append(a);
+  }
+  if (list.length > RECENT) {
+    const more = document.createElement('p');
+    more.className = 'hint';
+    more.textContent = `${list.length - RECENT} more in View all`;
+    recentRoot.append(more);
+  }
+}, () => {
+  cancelSlowRecent();
+  recentRoot.innerHTML = '<p class="sub">Couldn\'t load recordings.</p>';
 });
 
 // Coming back here restores this page from the cache, still showing the tapped card as opening
