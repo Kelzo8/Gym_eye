@@ -7,3 +7,4 @@ __pycache__/
 !static/*.png
 .pytest_cache/
 .DS_Store
+occulsion_recordsings/*.MOV
