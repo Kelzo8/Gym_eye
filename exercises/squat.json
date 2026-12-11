@@ -36,7 +36,7 @@
       "feature": "foot_pitch",
       "above": 10,
       "joints": ["heel"],
-      "hold": 0.25,
+      "hold": 0.4,
       "cooldown": 6
     },
     {
