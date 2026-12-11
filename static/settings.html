@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0d10">
+  <title>GymEye settings</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page">
+    <a href="/" class="nav-link">‹ Home</a>
+    <h1>Settings</h1>
+    <p class="sub">Saved on this phone.</p>
+    <div class="settings-list">
+      <label class="setting">
+        <span><b>Camera</b><small>Front lets you see the screen while you exercise</small></span>
+        <select id="facing">
+          <option value="user">Front</option>
+          <option value="environment">Back</option>
+        </select>
+      </label>
+      <label class="setting">
+        <span><b>Frame size</b><small>Smaller frames are faster to send and analyse</small></span>
+        <select id="width">
+          <option value="480">480 px</option>
+          <option value="640">640 px</option>
+          <option value="960">960 px</option>
+        </select>
+      </label>
+      <label class="setting">
+        <span><b>Spoken cues</b><small>Read warnings and rep counts aloud</small></span>
+        <select id="voice">
+          <option value="1">On</option>
+          <option value="0">Off</option>
+        </select>
+      </label>
+      <label class="setting">
+        <span><b>Debug overlay</b><small>Frame rate, latency and joint angles on the live view</small></span>
+        <select id="debug">
+          <option value="0">Off</option>
+          <option value="1">On</option>
+        </select>
+      </label>
+    </div>
+  </main>
+
+<script src="/static/settings.js"></script>
+<script>
+const settings = loadSettings();
+for (const key of Object.keys(DEFAULT_SETTINGS)) {
+  const el = document.getElementById(key);
+  el.value = settings[key];
+  el.onchange = () => { settings[key] = el.value; saveSettings(settings); };
+}
+document.addEventListener('touchstart', () => {}, { passive: true });
+</script>
+</body>
+</html>
