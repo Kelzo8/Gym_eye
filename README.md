@@ -116,6 +116,50 @@ These are the parts of *Foundations of Computer Vision* (Torralba, Isola, Freema
 - Image displacement scales with f/Z, so every distance threshold is divided by the user's torso length in pixels and works at any distance from the camera.
 - Motion towards the camera shows up only as small changes in scale. That is another reason for the side-on view: squat and push-up motion then lies in the image plane.
 
+**Occlusion** (`in_frame_visibility`, `extract_features` and `body_yaw` in `gymeye/geometry.py`; setup checks in `gymeye/analysis.py`)
+- MediaPipe always returns all 33 landmarks, guessing the hidden ones, and often reports them as "visible": up to 0.8 for ankles outside the frame, and 0.9–1.0 for shoulders hidden behind a bag. So visibility alone isn't trusted:
+  - Landmarks outside the image count as not visible.
+  - Reps are counted as long as the joints of the counting angle are visible: shoulder, elbow and wrist for push-ups; hip, knee and ankle for squats. Other missing parts give a small "Can't see your ankle, knee: 3 form checks off" note instead of blocking. The checks that depend on them are skipped.
+  - Hip sag and body line extrapolate a hidden ankle one thigh-length beyond the knee (straight leg, shin ≈ thigh), so they keep working with the feet out of frame.
+  - The side-on check judges shoulders and hips separately and takes the more side-on reading. A girdle hidden behind an object is guessed too wide, never too narrow.
+- Distance and view, and missing counting joints, are only checked between reps. A joint briefly hidden mid-rep just skips those frames. Faults only count once a rep is deep enough to count, so piking up to stand after push-ups isn't flagged.
+- Tracking dropouts: the first 0.2 s after MediaPipe re-finds a person isn't used for counting, because angles jump while it works from a fresh detection. A rep whose bottom fell in a dropout isn't called shallow, since its depth wasn't seen.
+- Bone-length consistency was tried as a way to spot guessed landmarks and rejected: arm lengths vary just as much when the arms are raised and foreshortened as when they're hidden.
+- **Real clips:** nine hand-labelled clips in `occulsion_recordsings/labels.csv` cover:
+  - feet or legs out of frame;
+  - a tote bag hiding the arms and head;
+  - a bag behind the head.
+
+  Videos are git-ignored; their landmark recordings are in `tests/data/occlusion/`. Re-run with `uv run tools/analyze.py eval occulsion_recordsings/labels.csv`.
+
+  | | Before | After |
+  |---|---|---|
+  | Exact rep counts | 78% | 100% |
+  | "Go lower" precision | 0.67 | 1.00 |
+  | Setup messages during sets | 26% of frames | 0% (worst clip 4%) |
+
+  Heel and knee cues stayed perfect.
+- **Generated occlusions:** `tools/occlude.py` draws occluders onto the pixels of clean, labelled clips and re-runs MediaPipe, so the model's real behaviour is captured against a known right answer. Occluders are:
+  - frame crops;
+  - a fixed box (a chair in front of the shins);
+  - boxes or a plate-like disc that follow a joint (hips, face, hands, a bag at the chest).
+
+  The variants are listed in `tests/data/occlusion/generated/variants.json`, and each is a test. A faster test also slides the frame edge across a clean push-up set in landmark space: reps must hold while the arms and hips are in view, and none may appear once they aren't.
+- **Known limits** (strict expected failures in the tests): MediaPipe finds people by their face and upper body.
+  - With the face and hands behind a plate, or the head out of frame, it loses the person in over half the frames, and reps are missed.
+  - With only the face hidden, the arm landmarks turn erratic.
+
+  The app fails safe in these cases: it may miss reps but never invents them.
+- **Model and confidence settings:** tried on all 17 clips.
+
+  | Setting | Exact reps |
+  |---|---|
+  | full @0.5 (default) | 14 / 17 |
+  | full @0.1 | 13 / 17 |
+  | heavy @0.1 | 7 / 17 |
+
+  Lowering the confidence threshold keeps more frames but lets through poses unreliable enough to break clips that otherwise pass. The heavy model (52 ms per frame, against 12 ms) loses almost no frames, but its visibility scores are calibrated differently: it calls clearly visible knees and ankles hidden. Both are flags: `--model` and `--confidence` on the server and `tools/analyze.py`.
+
 **Inter-subject variation**
 - How far forward a good squat leans depends on build. One person (thighs 0.82 torso lengths long) leaned 48–52° in good reps. Another (0.73) leaned 17–30°, and 40° was a visible fault for them.
 - Neither a fixed angle nor geometric alternatives separated the two: torso-parallel-to-shin, and shoulders over the midfoot. The second person's good reps were geometrically as far forward as the first person's bad one.
