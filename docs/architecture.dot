@@ -1,0 +1,54 @@
+digraph GymEye {
+  graph [rankdir=LR, bgcolor="white", pad=0.3, nodesep=0.45, ranksep=0.8,
+         splines=ortho, fontname="Helvetica", fontsize=18,
+         label="GymEye — system architecture", labelloc=t]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11,
+        color="#64748b", fontcolor="#172033", margin="0.16,0.10"]
+  edge [fontname="Helvetica", fontsize=9, color="#526176", fontcolor="#334155",
+        arrowsize=0.7]
+
+  subgraph cluster_client {
+    label="PHONE / BROWSER"; color="#2563eb"; style="rounded"; fontcolor="#1d4ed8"
+    capture [label="Live workout\nCamera frames + timestamp", fillcolor="#eff6ff", color="#2563eb"]
+    live [label="Live feedback\nSkeleton · rep count · cues", fillcolor="#eff6ff", color="#2563eb"]
+    pages [label="Other pages\nExercise editor · recordings", fillcolor="#eff6ff", color="#2563eb"]
+    capture -> live [style=invis]
+    live -> pages [style=invis]
+  }
+
+  subgraph cluster_server {
+    label="GYMEYE SERVER"; color="#16a34a"; style="rounded"; fontcolor="#15803d"
+    ws [label="Live WebSocket", fillcolor="#ecfdf5", color="#16a34a"]
+    pipeline [label="Process each frame\nDecode → MediaPipe pose → analysis\nFiltering · geometry · rep/form rules", fillcolor="#dcfce7", color="#16a34a"]
+    api [label="HTTP API\nExercises · recordings · speech", fillcolor="#ecfdf5", color="#16a34a"]
+    records [label="Record and replay\nSave landmarks · re-run analysis", fillcolor="#dcfce7", color="#16a34a"]
+    speech [label="Voice cues\nmacOS speech + cached audio", fillcolor="#ecfdf5", color="#16a34a"]
+  }
+
+  subgraph cluster_files {
+    label="FILES"; color="#d97706"; style="rounded"; fontcolor="#b45309"
+    exercises [label="Exercise definitions\nexercises/*.json", fillcolor="#fffbeb", color="#d97706"]
+    recordings [label="Recorded landmarks\nrecordings/*.jsonl", fillcolor="#fffbeb", color="#d97706"]
+    model [label="Pose model\nDownloaded on first run", fillcolor="#fffbeb", color="#d97706"]
+  }
+
+  offline [label="Offline tool\ntools/analyze.py\nVideo · replay · plots · evaluation", fillcolor="#f5f3ff", color="#7c3aed"]
+
+  capture -> ws [label="JPEG + time"]
+  ws -> pipeline
+  pipeline -> live [label="pose + feedback"]
+  api -> pages [label="page data"]
+  pages -> api [label="HTTP", constraint=false]
+  api -> records
+  api -> speech
+  speech -> live [label="audio"]
+  pipeline -> records [label="when recording"]
+  exercises -> pipeline [label="rules"]
+  model -> pipeline [label="pose model"]
+  records -> recordings [label="write / read"]
+  recordings -> offline [label="recording input"]
+  offline -> pipeline [label="shared analysis", constraint=false]
+
+  { rank=same; ws; api }
+  { rank=same; pipeline; records; speech }
+}
