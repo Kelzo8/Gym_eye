@@ -71,20 +71,17 @@
     },
     {
       "name": "squat_plate_over_hands",
-      "source": "IMG_6761.MOV",
+      "source": "IMG_6772.MOV",
       "exercise": "squat",
-      "reps": 0,
-      "faults": [
-        "shallow"
-      ],
+      "reps": 3,
+      "faults": [],
       "occluder": {
         "kind": "follow",
         "joint": "wrist",
         "shape": "disc",
         "size": 0.45
       },
-      "what": "a weight plate held at the hands, hiding hands, forearms and face",
-      "known_failure": "MediaPipe loses the person in 55% of frames with the face and hands hidden (BlazePose finds people by their face and upper body): 1 of 2 reps counted."
+      "what": "a weight plate held at the hands, hiding hands, forearms and head"
     },
     {
       "name": "squat_bag_over_torso",
@@ -110,18 +107,16 @@
     },
     {
       "name": "squat_head_cropped",
-      "source": "IMG_6761.MOV",
+      "source": "IMG_6772.MOV",
       "exercise": "squat",
-      "reps": 0,
-      "faults": [
-        "shallow"
-      ],
+      "reps": 3,
+      "faults": [],
       "occluder": {
         "kind": "crop",
         "top": 0.36
       },
       "what": "frame starts below the shoulders: head and shoulders out of frame",
-      "known_failure": "MediaPipe loses the person in 54% of frames once the head is out of frame: no reps counted (none falsely either)."
+      "known_failure": "MediaPipe loses the person in 25% of frames once the head is out of frame: 2 of 3 reps counted (none falsely)."
     }
   ]
 }
