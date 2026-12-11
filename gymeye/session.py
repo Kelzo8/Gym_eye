@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import time
 from datetime import datetime
@@ -61,7 +62,7 @@ class Recorder:
 
 def read_recording(path: Path) -> tuple[dict, list[tuple[float, Pose | None]]]:
     meta, frames = {}, []
-    with path.open() as f:
+    with (gzip.open(path, "rt") if path.suffix == ".gz" else path.open()) as f:
         for line in f:
             try:
                 obj = json.loads(line)
