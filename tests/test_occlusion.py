@@ -34,10 +34,26 @@ def _check(exercise, frames, reps, faults, max_nag=0.1):
     return results
 
 
+def _cues(field):
+    return [f for f in field.split(";") if f]
+
+
 @pytest.mark.parametrize("label", LABELS, ids=[f"{r['recording'][:8]} {r['occlusion']}" for r in LABELS])
 def test_labelled_clip(label):
+    """Known false cues are allowed here, and tracked by test_no_known_false_cues below."""
     _, frames = read_recording(DATA / label["recording"])
-    _check(label["exercise"], frames, int(label["reps"]), [f for f in label["faults"].split(";") if f])
+    _check(label["exercise"], frames, int(label["reps"]), _cues(label["faults"]) + _cues(label["known_false_cues"]))
+
+
+KNOWN_FALSE = [r for r in LABELS if r["known_false_cues"]]
+
+
+@pytest.mark.xfail(strict=True, reason="see known_false_cues in occulsion_recordsings/labels.csv")
+@pytest.mark.parametrize("label", KNOWN_FALSE, ids=[r["recording"][:8] for r in KNOWN_FALSE])
+def test_no_known_false_cues(label):
+    _, frames = read_recording(DATA / label["recording"])
+    results = replay(label["exercise"], frames)
+    assert {e["id"] for r in results for e in r["events"]} - {"count"} == set(_cues(label["faults"]))
 
 
 @pytest.mark.parametrize("variant", [

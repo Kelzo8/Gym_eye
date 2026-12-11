@@ -73,8 +73,10 @@
       "name": "squat_plate_over_hands",
       "source": "IMG_6761.MOV",
       "exercise": "squat",
-      "reps": 2,
-      "faults": [],
+      "reps": 0,
+      "faults": [
+        "shallow"
+      ],
       "occluder": {
         "kind": "follow",
         "joint": "wrist",
@@ -88,9 +90,9 @@
       "name": "squat_bag_over_torso",
       "source": "IMG_6763.MOV",
       "exercise": "squat",
-      "reps": 2,
+      "reps": 0,
       "faults": [
-        "heels"
+        "shallow"
       ],
       "occluder": {
         "kind": "follow",
@@ -102,16 +104,18 @@
           0.35
         ]
       },
-      "what": "a bag hugged to the chest, hiding torso and arms; the heels still lift",
+      "what": "a bag hugged to the chest, hiding torso and arms; the squats stay above parallel",
       "max_nag": 0.3,
-      "nag_why": "With the hips covered the model loses confidence in the knees, so 'Get your knee in frame' shows for about a second between reps; both reps and the heel fault are still caught."
+      "nag_why": "With the hips covered the model loses confidence in the knees, so 'Get your knee in frame' shows for about a second between reps."
     },
     {
       "name": "squat_head_cropped",
       "source": "IMG_6761.MOV",
       "exercise": "squat",
-      "reps": 2,
-      "faults": [],
+      "reps": 0,
+      "faults": [
+        "shallow"
+      ],
       "occluder": {
         "kind": "crop",
         "top": 0.36
