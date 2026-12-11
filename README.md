@@ -76,7 +76,10 @@ Each exercise is a plain JSON file in `exercises/` (e.g. `exercises/squat.json`)
 }
 ```
 
-- **Counting reps:** `reps.signal` is the angle reps are counted on. A rep starts from above `start_above`, must bend by at least `min_range`, and counts once the angle is back at `top`. With `depth` set, it only counts if the angle gets below `depth`; otherwise the app says `shallow_message`.
+- **Counting reps:** `reps.signal` is the angle reps are counted on. A rep starts from above `start_above`, must bend by at least `min_range`, and counts once the angle is back at `top`.
+- **Depth:** with `depth` set, a rep only counts if it gets deep enough; otherwise the app says `shallow_message`. `depth` is either:
+  - an angle the signal must get below;
+  - a condition on another measurement, met at the rep's deepest point and held for at least 0.1 s / two frames. For example, squats use `{"feature": "hip_depth", "above": -0.2}`: the hip within 0.2 torso lengths of knee height, i.e. near parallel. Knee angle alone isn't enough: lifting the heels tips the shins forward and closes the knee angle without the hips getting lower.
 - **Rules:** each rule checks one `feature` against a limit, given as `above` or `below`.
   - `during` is one of:
     - `reps`: while moving;
@@ -110,7 +113,10 @@ These are the parts of *Foundations of Computer Vision* (Torralba, Isola, Freema
 - Every angle is computed from both the 2D pixel landmarks and MediaPipe's 3D world landmarks. The debug HUD and the plots show the difference.
 - Angles are measured in pixels, not normalised coordinates, which scale x and y differently in a non-square frame.
 - Fixed offsets: features listed in an exercise's `calibrated` (e.g. foot pitch) are measured relative to their own value while the user stands still at the top. This cancels a tilted stand and landmark placement together. Estimating the floor from the heel→toe line was tried and rejected: MediaPipe's heel point sits above the sole, so that line isn't parallel to the floor, and on real recordings it drifted to a −12° "tilt" and triggered false heel warnings. Baselines reset whenever the tracked side of the body switches.
-- Heel raise is measured as the tilt of the heel→toe line relative to standing, not heel height over torso length. On real recordings, flat heels stayed within ±5° at depth for most frames (brief peaks to 9.5°) while lifted heels held 11–16°, so the threshold is 10°. The height measure overlapped, because the foot is short relative to the torso, so landmark jitter is a large fraction of the signal.
+- Heel raise is measured as the tilt of the heel→toe line relative to standing, and must hold for 0.4 s.
+  - Across the labelled squats, real lifts held at least 11.4° for 0.4 s, and flat heels held at most 8.9°, so the threshold is 10°.
+  - One exception: in a full-depth squat (hip well below the knee), MediaPipe's heel point slides up the back of the shoe as the ankle bends, and reads exactly like a lift (clip 6771, first rep).
+  - Heel height, ankle height above the toe, and ankle angle were also tried; none separates that case either. It's recorded as a known false cue in the labels.
 
 **Ch. 47, 3D motion and its 2D projection**
 - Image displacement scales with f/Z, so every distance threshold is divided by the user's torso length in pixels and works at any distance from the camera.
