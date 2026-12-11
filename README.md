@@ -32,7 +32,7 @@ On the phone:
 
 ## Viewing recordings
 
-**Recordings** on the home page (`/recordings`) lists every saved set. Opening one gives you:
+**Recordings** on the home page opens `/recordings`, which lists every saved set. Opening one gives you:
 - a skeleton player: play, pause, scrub, ¼× to 2× speed;
 - a chart of the rep-counting angle over time (smoothed 2D, raw 2D, MediaPipe 3D), with rep completions, warnings and tips marked. Hover for values; tap or drag to seek;
 - the cue list and a per-rep table (lowest angle, time down and up, issues). Tap a row to jump there.
@@ -54,7 +54,11 @@ Recordings hold the *unfiltered* landmarks, so filtering, thresholds and rules c
 
 ## Exercises
 
-Each exercise is a plain JSON file in `exercises/` (e.g. `exercises/squat.json`), so they can be copied between machines, committed or shared. The **Exercises** page in the app lists them and lets you create, edit, duplicate, delete, export (download the file) and import (upload a file) without touching the files. Files added or edited by hand are picked up without restarting the server, and a file that fails to load is listed on that page with the reason.
+Each exercise is a plain JSON file in `exercises/` (e.g. `exercises/squat.json`), so they can be copied between machines, committed or shared. The home page lists them and manages them without touching the files:
+- **+ Add new** creates one from scratch in the editor, or imports a `.json` file exported elsewhere.
+- **Manage** adds Edit, Duplicate, Export (download the file) and Delete to each exercise in place.
+
+Files added or edited by hand are picked up without restarting the server; one that fails to load is shown, with the reason, while managing.
 
 ```json
 {
