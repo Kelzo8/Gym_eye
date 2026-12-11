@@ -62,7 +62,8 @@ async function deleteExercise(ex) {
 function showNotice(text, isError = false, details = []) {
   const box = $('notice');
   box.className = `notice ${isError ? 'error' : 'ok'}`;
-  box.replaceChildren(h('p', {}, text), details.length ? h('ul', {}, details.map(d => h('li', {}, d))) : null);
+  box.replaceChildren(h('p', {}, text));
+  if (details.length) box.append(h('ul', {}, details.map(d => h('li', {}, d))));
   box.hidden = false;
   if (!isError) setTimeout(() => { box.hidden = true; }, 4000);
 }
