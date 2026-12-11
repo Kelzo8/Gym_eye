@@ -152,8 +152,9 @@ These are the parts of *Foundations of Computer Vision* (Torralba, Isola, Freema
 
   The variants are listed in `tests/data/occlusion/generated/variants.json`, and each is a test. A faster test also slides the frame edge across a clean push-up set in landmark space: reps must hold while the arms and hips are in view, and none may appear once they aren't.
 - **Known limits** (strict expected failures in the tests): MediaPipe finds people by their face and upper body.
-  - With the face and hands behind a plate, or the head out of frame, it loses the person in over half the frames, and reps are missed.
+  - With the head out of frame it loses the person in a quarter of frames, and a rep is missed.
   - With only the face hidden, the arm landmarks turn erratic.
+  - How much a hidden head matters varies by person. The same plate-over-head occluder lost one person in 55% of frames but the other in none.
 
   The app fails safe in these cases: it may miss reps but never invents them.
 - **Model and confidence settings:** tried on all 17 clips.
