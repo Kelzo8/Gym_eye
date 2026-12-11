@@ -10,12 +10,17 @@ import numpy as np
 
 from .exercises import Context, Exercise
 from .filters import Derivative, LandmarkSmoother, OneEuroFilter
-from .geometry import body_yaw, body_yaw_3d, classify_view, extract_features, framing, pick_side, side_indices
+from .geometry import (FEATURE_JOINTS, body_yaw, body_yaw_3d, classify_view, extract_features, framing,
+                       in_frame_visibility, pick_side, side_indices)
 from .pose import Pose
 from .reps import Phase, Rep, RepCounter
 
 MIN_BODY_EXTENT = 0.35  # fraction of the frame the body should span
 CALIBRATION_RATE = 0.05  # per-frame update rate for standing baselines
+# Right after the person is found again the model works from a fresh detection, and joint angles
+# can jump by tens of degrees for a few frames; those aren't used for counting
+REACQUIRE_S = 0.2
+NOTE_SETTLE_S = 0.5  # a changed "can't see" note must hold this long before it replaces the shown one
 
 
 @dataclass
@@ -45,6 +50,16 @@ class Analyzer:
         self.shown: Counter[str] = Counter()
         self._severity = {r.id: r.severity for r in exercise.rules}
         self.history: dict[str, list[float]] = {name: [] for name in exercise.personal}
+        # Rep counting only needs the joints of its own angle and of the starting-position check;
+        # other required parts are nice to have
+        ready_feature = exercise.ready_condition.feature if exercise.ready_condition else None
+        self.signal_joints = tuple(dict.fromkeys(FEATURE_JOINTS.get(exercise.signal, ()) + FEATURE_JOINTS.get(ready_feature, ())))
+        self._stance_messages: list[str] = []
+        self._lost_at: float | None = None
+        self._found_at = -math.inf
+        self._lost_this_rep = False
+        self._note: str | None = None
+        self._next_note: tuple[str | None, float] | None = None
 
     def update(self, pose: Pose | None, t: float) -> dict:
         out = {
@@ -59,9 +74,15 @@ class Analyzer:
         }
         if pose is None:
             self._held.clear()
+            self._lost_at = self._lost_at if self._lost_at is not None else t
+            if self.counter.current is not None:
+                self._lost_this_rep = True
             out["setup"] = {"ok": False, "messages": ["No person detected"]}
             return out
+        if self._lost_at is not None:
+            self._lost_at, self._found_at = None, t
 
+        pose = Pose(pose.image, pose.world, in_frame_visibility(pose.image, pose.visibility), pose.size)
         smooth = self.smoother(pose, t)
         side = pick_side(smooth.visibility, self.side)
         if side != self.side:
@@ -78,24 +99,38 @@ class Analyzer:
             self.view = classify_view(yaw, self.view)
         view = self.view
 
-        messages = self._setup_messages(smooth, joints, view)
-        ready = not messages and self.ex.ready(features)
+        messages, limited = self._setup_messages(smooth, joints, view)
+        limited = self._settle_note(limited, t)
+        in_position = self.ex.ready(features)
+        ready = not messages and in_position
         if not messages and not ready:
             messages.append(self.ex.ready_hint)
+        ready_feature = self.ex.ready_condition.feature if self.ex.ready_condition else None
+        if self.counter.current is not None and not in_position and features.get(ready_feature) is not None:
+            # Leaving the starting position mid-rep (e.g. getting up off the floor) isn't a rep;
+            # a position that briefly can't be measured is not the same as leaving it
+            self.counter.abort()
 
         value = features.get(self.ex.signal)
+        fast = raw.get(self.ex.signal)
+        if t - self._found_at < REACQUIRE_S:
+            value = fast = None
+            if self.counter.current is not None:
+                self._lost_this_rep = True
         velocity = self.derivative(value, t)
         self._calibrate(features, velocity)
         events = []
-        for kind, rep in self.counter.update(t, value, velocity, can_start=ready, fast=raw.get(self.ex.signal)):
+        for kind, rep in self.counter.update(t, value, velocity, can_start=ready, fast=fast):
             if kind == "count":
                 events.append(self._announce(rep))
             elif kind == "start":
+                self._lost_this_rep = False
                 # Cooldowns stop a cue repeating within a rep; a fault in a new rep should always be heard
                 self._last_fired.clear()
             elif kind == "final":
                 events += self._finish_rep(rep, features, velocity)
-            elif kind == "shallow":
+            elif kind == "shallow" and not self._lost_this_rep:
+                # Tracking dropped during the rep, so its true depth wasn't seen and "go lower" would be a guess
                 self.shallow += 1
                 events.append({"id": "shallow", "message": self.ex.shallow_message, "severity": "warn"})
         if self.counter.current is not None:
@@ -123,7 +158,7 @@ class Analyzer:
             visibility=np.round(smooth.visibility, 2).tolist(),
             side=self.side,
             view={"yaw": round(yaw, 1), "yaw_3d": round(body_yaw_3d(smooth.world), 1), "label": view},
-            setup={"ok": not messages, "messages": messages},
+            setup={"ok": not messages, "messages": messages, "limited": limited},
             signal={
                 "name": self.ex.signal,
                 "value": _round(value),
@@ -136,19 +171,51 @@ class Analyzer:
         )
         return out
 
-    def _setup_messages(self, pose: Pose, joints: dict[str, int], view: str) -> list[str]:
+    def _setup_messages(self, pose: Pose, joints: dict[str, int], view: str) -> tuple[list[str], str | None]:
+        """Problems that stop reps being counted, and a note when only some form checks can run.
+
+        Only the joints of the rep-counting angle are essential. Setup is only judged between reps:
+        crouching shrinks the body in the frame, and a joint briefly hidden mid-rep (knees behind a bag
+        at the bottom of a squat) just skips those frames rather than stopping the rep.
+        """
         messages = []
-        missing, extent = framing(pose.image, pose.visibility, [joints[j] for j in self.ex.required])
-        if missing:
-            names = sorted({name for name, i in joints.items() if i in missing})
-            messages.append(f"Get your whole body in frame (can't see: {', '.join(names)})")
-        elif extent < MIN_BODY_EXTENT:
-            messages.append("Move closer to the camera")
-        if self.ex.preferred_view == "side" and view != "side":
-            messages.append("Turn side-on to the camera")
-        elif self.ex.preferred_view == "front" and view != "front":
-            messages.append("Face the camera")
-        return messages
+        missing, _ = framing(pose.image, pose.visibility, [joints[j] for j in self.signal_joints])
+        if self.counter.phase is Phase.TOP:
+            stance = []
+            if missing:
+                names = sorted({name for name, i in joints.items() if i in missing})
+                stance.append(f"Get your {', '.join(names)} in frame")
+            # Every in-frame landmark counts: a body partly behind an object is still that size
+            _, extent = framing(pose.image, (pose.visibility > 0).astype(float), [])
+            if extent < MIN_BODY_EXTENT:
+                stance.append("Move closer to the camera")
+            if self.ex.preferred_view == "side" and view != "side":
+                stance.append("Turn side-on to the camera")
+            elif self.ex.preferred_view == "front" and view != "front":
+                stance.append("Face the camera")
+            self._stance_messages = stance
+        messages += self._stance_messages
+
+        limited = None
+        optional = [joints[j] for j in self.ex.required if j not in self.signal_joints]
+        hidden, _ = framing(pose.image, pose.visibility, optional)
+        if hidden and not missing:
+            names = sorted({name for name, i in joints.items() if i in hidden})
+            off = [r for r in self.ex.rules if r.when == "frame" and _needs(r.condition.feature, names) & set(names)]
+            limited = f"Can't see your {', '.join(names)}"
+            if off:
+                limited += f": {len(off)} form check{'s' if len(off) > 1 else ''} off"
+        return messages, limited
+
+    def _settle_note(self, note: str | None, t: float) -> str | None:
+        """Visibility hovering around the threshold would make the note flicker; only switch once it holds."""
+        if note == self._note:
+            self._next_note = None
+        elif self._next_note is None or self._next_note[0] != note:
+            self._next_note = (note, t)
+        elif t - self._next_note[1] >= NOTE_SETTLE_S:
+            self._note, self._next_note = note, None
+        return self._note
 
     def _calibrate(self, features: dict[str, float | None], velocity: float | None) -> None:
         """Makes `Exercise.calibrated` features relative to their value while standing still at the top.
@@ -177,15 +244,21 @@ class Analyzer:
                 continue
             active.append(rule)
             rep = self.counter.current
-            # Getting into or out of position can look like the start of a rep. Faults are only reported once
-            # the movement is deep enough to be a real one; anything still wrong at that point fires immediately
-            if rep is None or rep.top - rep.bottom < self.ex.min_rom:
+            # Getting into or out of position can look like the start of a rep (e.g. piking up to stand after
+            # push-ups). Faults are only reported once the rep is deep enough to count; anything still wrong
+            # at that point fires immediately
+            if rep is None or not self._deep_enough(rep):
                 continue
             rep.faults.add(rule.id)
             if t - self._last_fired.get(rule.id, -math.inf) >= rule.cooldown:
                 self._last_fired[rule.id] = t
                 events.append(_event(rule))
         return active
+
+    def _deep_enough(self, rep: Rep) -> bool:
+        if self.ex.depth is not None:
+            return rep.bottom <= self.ex.depth
+        return rep.top - rep.bottom >= self.ex.min_rom
 
     def _finish_rep(self, rep: Rep, features: dict, velocity: float | None) -> list[dict]:
         events = []
@@ -242,6 +315,14 @@ class Analyzer:
             "issues": issues,
             "rep_log": [r.summary() for r in self.rep_log],
         }
+
+
+def _needs(feature: str, hidden: list[str]) -> set[str]:
+    """Joints a feature is measured from, given which are hidden; body line and hip sag can do without the ankle."""
+    joints = set(FEATURE_JOINTS.get(feature, ()))
+    if feature.startswith(("body_line", "hip_sag")) and "ankle" in hidden:
+        joints = joints - {"ankle"} | {"knee"}
+    return joints
 
 
 def _event(rule) -> dict:

@@ -31,9 +31,25 @@ FEATURES = {
     "foot_pitch": ("°", "Foot tilt, heel up (+); usually calibrated to standing"),
     "knee_past_toe": ("torso lengths", "How far the knee travels past the toes"),
 }
-# (shoulder width + hip width) / 2 / torso length in the image when facing the camera; measured ≈ 0.5
-FRONTAL_WIDTH_RATIO = 0.5
+# Shoulder and hip width / torso length in the image when facing the camera, measured on a real person
+FRONTAL_SHOULDER_RATIO = 0.65
+FRONTAL_HIP_RATIO = 0.40
 JOINTS = ("ear", "shoulder", "elbow", "wrist", "hip", "knee", "ankle", "heel", "toe")
+# The joints each feature is measured from; body_line and hip_sag extrapolate a hidden ankle from hip and knee
+FEATURE_JOINTS = {
+    "knee_angle": ("hip", "knee", "ankle"),
+    "hip_angle": ("shoulder", "hip", "knee"),
+    "elbow_angle": ("shoulder", "elbow", "wrist"),
+    "body_line": ("shoulder", "hip", "ankle"),
+    "torso_lean": ("shoulder", "hip"),
+    "hip_sag": ("shoulder", "hip", "ankle"),
+    "head_drop": ("ear", "shoulder", "hip"),
+    "hip_depth": ("hip", "knee"),
+    "foot_pitch": ("heel", "toe"),
+    "knee_past_toe": ("knee", "heel", "toe"),
+}
+FEATURE_JOINTS.update({f"{name}_3d": FEATURE_JOINTS[name] for name in
+                       ("knee_angle", "hip_angle", "elbow_angle", "body_line")})
 
 
 def side_indices(side: str) -> dict[str, int]:
@@ -78,16 +94,23 @@ def body_yaw(px: np.ndarray) -> float:
     """Torso rotation from foreshortening: 0° faces the camera, 90° is side-on.
 
     Under a near-orthographic camera, shoulder and hip widths shrink with |cos(yaw)| while torso
-    length doesn't, so their ratio gives yaw. It uses only torso landmarks, so turning the head
-    to look at the camera doesn't change it.
+    length doesn't, so each width ratio gives a yaw. It uses only torso landmarks, so turning the
+    head to look at the camera doesn't change it. Shoulders and hips are judged separately and the
+    more side-on reading wins: a girdle hidden behind an object is guessed too wide, never too narrow.
     """
     shoulders = np.linalg.norm(px[IDX["left_shoulder"]] - px[IDX["right_shoulder"]])
     hips = np.linalg.norm(px[IDX["left_hip"]] - px[IDX["right_hip"]])
-    torso = np.linalg.norm(
+    torso = max(np.linalg.norm(
         (px[IDX["left_shoulder"]] + px[IDX["right_shoulder"]]) / 2 - (px[IDX["left_hip"]] + px[IDX["right_hip"]]) / 2
-    )
-    ratio = (shoulders + hips) / (2 * max(torso, 1e-6))
-    return float(np.degrees(np.arccos(np.clip(ratio / FRONTAL_WIDTH_RATIO, 0.0, 1.0))))
+    ), 1e-6)
+    yaw = lambda width, frontal: np.degrees(np.arccos(np.clip(width / torso / frontal, 0.0, 1.0)))
+    return float(max(yaw(shoulders, FRONTAL_SHOULDER_RATIO), yaw(hips, FRONTAL_HIP_RATIO)))
+
+
+def in_frame_visibility(image: np.ndarray, visibility: np.ndarray) -> np.ndarray:
+    """Visibility with landmarks outside the image set to 0: those are guesses, however confident the model is."""
+    inside = np.all((image >= 0.0) & (image <= 1.0), axis=1)
+    return np.where(inside, visibility, 0.0)
 
 
 def body_yaw_3d(world: np.ndarray) -> float:
@@ -145,17 +168,26 @@ def extract_features(px: np.ndarray, world: np.ndarray, visibility: np.ndarray, 
     W = {k: world[i] for k, i in j.items()}
     f: dict[str, float | None] = {}
 
-    def put(name: str, needs: tuple[str, ...], fn) -> None:
-        f[name] = float(fn()) if all(visibility[j[n]] >= min_visibility for n in needs) else None
+    seen = lambda name: visibility[j[name]] >= min_visibility
 
-    for name, (a, b, c) in {
-        "knee_angle": ("hip", "knee", "ankle"),
-        "hip_angle": ("shoulder", "hip", "knee"),
-        "elbow_angle": ("shoulder", "elbow", "wrist"),
-        "body_line": ("shoulder", "hip", "ankle"),
-    }.items():
-        put(name, (a, b, c), lambda: joint_angle(P[a], P[b], P[c]))
-        put(f"{name}_3d", (a, b, c), lambda: joint_angle(W[a], W[b], W[c]))
+    def put(name: str, needs: tuple[str, ...], fn) -> None:
+        f[name] = float(fn()) if all(seen(n) for n in needs) else None
+
+    # A hidden ankle is extrapolated along the thigh: with a straight leg and the shin about as long as
+    # the thigh, it sits one thigh-length beyond the knee
+    leg_needs = ("ankle",) if seen("ankle") else ("hip", "knee")
+    if not seen("ankle"):
+        P["leg_end"], W["leg_end"] = 2 * P["knee"] - P["hip"], 2 * W["knee"] - W["hip"]
+    else:
+        P["leg_end"], W["leg_end"] = P["ankle"], W["ankle"]
+    for name, (a, b, c), needs in (
+        ("knee_angle", ("hip", "knee", "ankle"), ("hip", "knee", "ankle")),
+        ("hip_angle", ("shoulder", "hip", "knee"), ("shoulder", "hip", "knee")),
+        ("elbow_angle", ("shoulder", "elbow", "wrist"), ("shoulder", "elbow", "wrist")),
+        ("body_line", ("shoulder", "hip", "leg_end"), ("shoulder", "hip", *leg_needs)),
+    ):
+        put(name, needs, lambda: joint_angle(P[a], P[b], P[c]))
+        put(f"{name}_3d", needs, lambda: joint_angle(W[a], W[b], W[c]))
 
     put("scale", ("shoulder", "hip"), lambda: np.linalg.norm(P["shoulder"] - P["hip"]))
     put("torso_lean", ("shoulder", "hip"), lambda: angle_between(P["shoulder"] - P["hip"], up))
@@ -167,7 +199,7 @@ def extract_features(px: np.ndarray, world: np.ndarray, visibility: np.ndarray, 
     if visibility[j["heel"]] >= min_visibility and visibility[j["toe"]] >= min_visibility:
         forward *= np.sign(np.dot(P["toe"] - P["heel"], forward)) or 1.0
 
-    put("hip_sag", ("shoulder", "hip", "ankle"), lambda: signed_offset(P["hip"], P["shoulder"], P["ankle"]) / s)
+    put("hip_sag", ("shoulder", "hip", *leg_needs), lambda: signed_offset(P["hip"], P["shoulder"], P["leg_end"]) / s)
     put("head_drop", ("ear", "shoulder", "hip"), lambda: signed_offset(P["ear"], P["hip"], P["shoulder"]) / s)
     put("hip_depth", ("hip", "knee"), lambda: np.dot(P["knee"] - P["hip"], up) / s)
     put("foot_pitch", ("heel", "toe"), lambda: foot_pitch(P["heel"], P["toe"], up))

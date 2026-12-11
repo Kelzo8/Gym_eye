@@ -88,6 +88,7 @@ def _frame(t: float, r: dict) -> dict:
         "active": r["active"],
         "highlight": r["highlight"],
         "setup": r["setup"]["messages"],
+        "limited": r["setup"].get("limited"),
         "value": signal.get("value"),
         "raw": signal.get("raw"),
         "value_3d": signal.get("value_3d"),

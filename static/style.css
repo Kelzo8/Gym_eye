@@ -131,6 +131,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   -webkit-backdrop-filter: blur(8px);
 }
 .pill.rec { color: var(--warn); }
+.pill.note { color: var(--tip); max-width: 60vw; text-align: right; }
 .pill .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
 .pill .dot.ok { background: var(--accent); }
 .pill .dot.bad { background: var(--warn); }

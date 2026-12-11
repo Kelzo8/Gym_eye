@@ -112,6 +112,7 @@ async function stop() {
   $('start').hidden = false;
   setToggle('record', false);
   $('rec-pill').hidden = true;
+  $('limited').hidden = true;
   showSetup('Setup', [], true);
   showSummary(summary);
 }
@@ -298,6 +299,8 @@ function onFrame(msg) {
   $('phase').textContent = msg.phase;
 
   const setup = msg.setup || { ok: true, messages: [] };
+  $('limited').hidden = !setup.limited;
+  $('limited').textContent = setup.limited || '';
   if (setup.ok) {
     badSetupSince = null;
     hideSetup();

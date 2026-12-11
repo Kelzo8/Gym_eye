@@ -267,7 +267,7 @@ function render() {
     $('play-cue').className = `player-cue toast ${cue.severity}`;
     $('play-cue').textContent = cue.message;
   }
-  const setup = frame.landmarks ? frame.setup : ['No person detected'];
+  const setup = frame.landmarks ? [...frame.setup, ...(frame.limited ? [frame.limited] : [])] : ['No person detected'];
   $('play-setup').hidden = !setup.length;
   $('play-setup').textContent = setup.join(' · ');
 

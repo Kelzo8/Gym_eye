@@ -162,6 +162,15 @@ class RepCounter:
         self.current = None
         self.top, self.t_top = value, t
 
+    def abort(self) -> Rep | None:
+        """Abandons a rep in progress, e.g. when the person leaves the starting position."""
+        rep = self.current
+        if rep is not None:
+            self.phase = Phase.TOP
+            self.current = None
+            self.top = None
+        return rep
+
     def flush(self) -> Rep | None:
         """Finalizes a counted rep whose lockout hasn't settled yet, e.g. when the session ends."""
         return self._finalize()[1] if self.pending is not None else None
