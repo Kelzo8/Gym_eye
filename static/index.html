@@ -20,147 +20,45 @@
       <div class="section-head">
         <h2 id="exercises-title">Exercises</h2>
         <div class="section-actions">
-          <a class="button small" href="/exercises#new">+ Add new</a>
-          <a class="button small" href="/exercises">Manage</a>
+          <button class="small" id="add">+ Add new</button>
+          <button class="small" id="manage">Manage</button>
         </div>
       </div>
+      <div class="notice" id="notice" hidden></div>
       <div id="exercises"></div>
+      <div id="broken"></div>
     </section>
 
-    <section class="home-section" aria-labelledby="recordings-title">
-      <div class="section-head">
-        <h2 id="recordings-title">Recordings</h2>
-        <div class="section-actions">
-          <a class="button small" href="/recordings">View all</a>
-        </div>
-      </div>
-      <div id="recent"></div>
-    </section>
-
-    <section class="home-section" aria-labelledby="settings-title">
-      <div class="section-head">
-        <h2 id="settings-title">Settings</h2>
-      </div>
-      <div class="settings">
-        <label>Camera
-          <select id="facing">
-            <option value="user">Front</option>
-            <option value="environment">Back</option>
-          </select>
-        </label>
-        <label>Frame size
-          <select id="width">
-            <option value="480">480 px (fastest)</option>
-            <option value="640">640 px</option>
-            <option value="960">960 px</option>
-          </select>
-        </label>
-        <label>Spoken cues
-          <select id="voice">
-            <option value="1">On</option>
-            <option value="0">Off</option>
-          </select>
-        </label>
-        <label>Debug overlay
-          <select id="debug">
-            <option value="0">Off</option>
-            <option value="1">On</option>
-          </select>
-        </label>
-      </div>
-    </section>
+    <nav class="home-section nav-list">
+      <a class="nav-button" href="/recordings">
+        <span><b>Recordings</b><small>Replay saved sets: skeleton, joint angles, cues and per-rep stats</small></span>
+        <span class="chevron" aria-hidden="true">›</span>
+      </a>
+      <a class="nav-button" href="/settings">
+        <span><b>Settings</b><small>Camera, frame size, spoken cues and debug overlay</small></span>
+        <span class="chevron" aria-hidden="true">›</span>
+      </a>
+    </nav>
   </main>
 
+  <div class="sheet-backdrop" id="add-sheet" hidden>
+    <div class="choice-sheet" role="dialog" aria-labelledby="add-title">
+      <h2 id="add-title">Add an exercise</h2>
+      <a class="choice" href="/exercises#new" id="add-scratch">
+        <b>Create from scratch</b>
+        <small>Choose the angle to count reps on and write the form rules</small>
+      </a>
+      <label class="choice">
+        <b>Import a file</b>
+        <small>An exercise .json exported from GymEye, e.g. on another machine</small>
+        <input type="file" id="import" accept=".json,application/json" hidden>
+      </label>
+      <button id="add-cancel">Cancel</button>
+    </div>
+  </div>
+
 <script src="/static/settings.js"></script>
-<script>
-const settings = loadSettings();
-for (const key of Object.keys(DEFAULT_SETTINGS)) {
-  const el = document.getElementById(key);
-  el.value = settings[key];
-  el.onchange = () => { settings[key] = el.value; saveSettings(settings); };
-}
-
-const exercisesRoot = document.getElementById('exercises');
-const cancelSlowList = whenSlow(() => {
-  exercisesRoot.innerHTML = '<p class="sub"><span class="spinner"></span>Loading exercises…</p>';
-});
-
-fetch('/api/exercises').then(r => r.json()).then(list => {
-  cancelSlowList();
-  const root = exercisesRoot;
-  root.replaceChildren();
-  if (!list.length) {
-    const p = document.createElement('p');
-    p.className = 'sub';
-    p.textContent = 'No exercises yet. Add one to get started.';
-    root.append(p);
-  }
-  for (const ex of list) {
-    const a = document.createElement('a');
-    a.className = 'card';
-    a.href = `/app?exercise=${encodeURIComponent(ex.name)}`;
-    const h = document.createElement('h2');
-    h.textContent = ex.label;
-    const d = document.createElement('p');
-    d.textContent = ex.description;
-    const hint = document.createElement('p');
-    hint.className = 'hint';
-    hint.textContent = ex.setup_hint;
-    const opening = document.createElement('p');
-    opening.className = 'opening-label';
-    opening.innerHTML = '<span class="spinner"></span>Opening…';
-    a.onclick = () => whenSlow(() => a.classList.add('opening'));
-    a.append(h, d, hint, opening);
-    root.append(a);
-  }
-});
-
-const RECENT = 3;
-const recentRoot = document.getElementById('recent');
-const cancelSlowRecent = whenSlow(() => {
-  recentRoot.innerHTML = '<p class="sub"><span class="spinner"></span>Loading recordings…</p>';
-});
-
-fetch('/api/recordings').then(r => r.json()).then(list => {
-  cancelSlowRecent();
-  recentRoot.replaceChildren();
-  if (!list.length) {
-    const p = document.createElement('p');
-    p.className = 'sub';
-    p.textContent = 'No recordings yet. Press Record during a set to save one.';
-    recentRoot.append(p);
-    return;
-  }
-  for (const item of list.slice(0, RECENT)) {
-    const a = document.createElement('a');
-    a.className = 'row-link';
-    a.href = `/recordings#${encodeURIComponent(item.name)}`;
-    const title = document.createElement('span');
-    title.textContent = `${item.label} · ${new Date(item.started).toLocaleString(undefined,
-      { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
-    const meta = document.createElement('span');
-    meta.className = 'meta';
-    meta.textContent = `${item.summary.reps} reps (${item.summary.good_reps} good)`;
-    a.append(title, meta);
-    recentRoot.append(a);
-  }
-  if (list.length > RECENT) {
-    const more = document.createElement('p');
-    more.className = 'hint';
-    more.textContent = `${list.length - RECENT} more in View all`;
-    recentRoot.append(more);
-  }
-}, () => {
-  cancelSlowRecent();
-  recentRoot.innerHTML = '<p class="sub">Couldn\'t load recordings.</p>';
-});
-
-// Coming back here restores this page from the cache, still showing the tapped card as opening
-window.addEventListener('pageshow', () => {
-  document.querySelectorAll('.card.opening').forEach(c => c.classList.remove('opening'));
-});
-// iOS Safari only applies :active styles when the page has a touch listener
-document.addEventListener('touchstart', () => {}, { passive: true });
-</script>
+<script src="/static/common.js"></script>
+<script src="/static/home.js"></script>
 </body>
 </html>

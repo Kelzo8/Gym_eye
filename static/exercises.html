@@ -12,21 +12,8 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="page" id="list-view">
-    <a href="/" class="nav-link">‹ Home</a>
-    <h1>Exercises</h1>
-    <p class="sub">Each exercise is a JSON file in the server's <code>exercises/</code> folder. Export one to share it, and import files from another machine.</p>
-    <div class="button-row">
-      <a href="#new" class="button primary">+ New exercise</a>
-      <label class="button">Import file…<input type="file" id="import" accept=".json,application/json" hidden></label>
-    </div>
-    <div class="notice" id="list-notice" hidden></div>
-    <div id="exercise-list"></div>
-    <div id="broken-list"></div>
-  </main>
-
-  <main class="page editor" id="edit-view" hidden>
-    <a href="#" class="nav-link">‹ Exercises</a>
+  <main class="page editor" id="edit-view">
+    <a href="/" class="nav-link back-link">‹ Back</a>
     <div class="editor-head">
       <h1 id="edit-title">New exercise</h1>
       <div class="segmented" role="tablist">
@@ -38,12 +25,13 @@
     <form id="edit-form" novalidate></form>
     <textarea id="edit-text" spellcheck="false" hidden></textarea>
     <div class="save-bar">
-      <a href="#" class="button">Cancel</a>
+      <a href="/" class="button back-link">Cancel</a>
       <button class="primary" id="save">Save</button>
     </div>
   </main>
 
 <script src="/static/settings.js"></script>
+<script src="/static/common.js"></script>
 <script src="/static/exercises.js"></script>
 </body>
 </html>

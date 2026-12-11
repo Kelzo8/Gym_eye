@@ -21,24 +21,13 @@ let editing = null;  // the saved name being edited, or null for a new exercise
 let dirty = false;
 const autoName = new WeakSet();  // drafts/rules whose name/id still follow their label/message
 
-// Small DOM helper: h('div', {class: 'x', onclick}, child, 'text', ...)
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el[k] = v;
-    else if (k === 'class') el.className = v;
-    else if (v === true) el.setAttribute(k, '');
-    else el.setAttribute(k, v);
-  }
-  el.append(...children.flat().filter(c => c != null && c !== false));
-  return el;
-}
-
 const slug = text => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 const clone = obj => JSON.parse(JSON.stringify(obj));
 
-// Routing: '' = list, #new, #new/<name> (duplicate), #edit/<name>
+// Routing: #new, #new/<name> (duplicate), #edit/<name>; anything else goes back where we came from
+
+const returnTo = session.get('return') || '/';
+document.querySelectorAll('.back-link').forEach(a => { a.href = returnTo; });
 
 const schemaReady = fetch('/api/exercise-schema').then(r => r.json()).then(s => { schema = s; });
 let currentHash = location.hash;
@@ -57,9 +46,7 @@ async function route() {
   currentHash = location.hash;
   dirty = false;
   const [, action, name] = location.hash.match(/^#(new|edit)(?:\/(.+))?$/) || [];
-  $('list-view').hidden = Boolean(action);
-  $('edit-view').hidden = !action;
-  if (!action) return loadList();
+  if (!action) return location.replace(returnTo);
 
   setErrors([]);
   setMode('form');
@@ -87,87 +74,6 @@ async function route() {
   $('edit-title').textContent = editing ? `Edit ${draft.label}` : 'New exercise';
   renderForm();
   window.scrollTo(0, 0);
-}
-
-// List
-
-function loadList() {
-  const root = $('exercise-list');
-  const cancelSlow = whenSlow(() => { root.innerHTML = '<p class="sub"><span class="spinner"></span>Loading…</p>'; });
-  fetch('/api/exercise-files').then(r => r.json()).then(({ exercises, broken }) => {
-    cancelSlow();
-    root.replaceChildren(...exercises.map(exerciseCard));
-    const brokenRoot = $('broken-list');
-    brokenRoot.replaceChildren();
-    for (const [file, errors] of Object.entries(broken)) {
-      brokenRoot.append(h('div', { class: 'card broken' },
-        h('h2', {}, file),
-        h('p', {}, 'This file couldn\'t be loaded. Fix it in a text editor or delete it from the exercises folder:'),
-        h('ul', {}, errors.map(e => h('li', {}, e)))));
-    }
-  });
-}
-
-function exerciseCard(ex) {
-  const signal = schema.features.find(f => f.name === ex.reps.signal);
-  return h('div', { class: 'card' },
-    h('h2', {}, ex.label),
-    ex.description && h('p', {}, ex.description),
-    h('p', { class: 'meta' }, `Counts reps on ${signal ? signal.name.replace(/_/g, ' ') : ex.reps.signal} · `
-      + `${ex.rules.length} rule${ex.rules.length === 1 ? '' : 's'} · ${ex.name}.json`),
-    h('div', { class: 'card-actions' },
-      h('a', { class: 'button', href: `#edit/${encodeURIComponent(ex.name)}` }, 'Edit'),
-      h('a', { class: 'button', href: `#new/${encodeURIComponent(ex.name)}` }, 'Duplicate'),
-      h('a', { class: 'button', href: `/api/exercises/${encodeURIComponent(ex.name)}/file`, download: `${ex.name}.json` }, 'Export'),
-      h('button', { class: 'danger-outline', onclick: () => deleteExercise(ex) }, 'Delete')));
-}
-
-async function deleteExercise(ex) {
-  if (!confirm(`Delete ${ex.label}? Its file will be removed. Recordings of it will no longer open.`)) return;
-  const response = await fetch(`/api/exercises/${encodeURIComponent(ex.name)}`, { method: 'DELETE' });
-  showNotice(response.ok ? `Deleted ${ex.label}.` : 'Couldn\'t delete it.', !response.ok);
-  loadList();
-}
-
-$('import').onchange = async ev => {
-  const file = ev.target.files[0];
-  ev.target.value = '';
-  if (!file) return;
-  let data;
-  try {
-    data = JSON.parse(await file.text());
-  } catch (err) {
-    return showNotice(`${file.name} isn't valid JSON: ${err.message}`, true);
-  }
-  let response = await postExercise(data, null);
-  let body = await response.json();
-  if (response.status === 422 && body.errors.some(e => e.includes('already exists'))
-      && confirm(`An exercise called "${data.name}" already exists. Replace it with the imported file?`)) {
-    response = await postExercise(data, data.name);
-    body = await response.json();
-  }
-  if (response.ok) {
-    showNotice(`Imported ${body.label}.`);
-    loadList();
-  } else {
-    showNotice(`Couldn't import ${file.name}:`, true, body.errors);
-  }
-};
-
-function showNotice(text, isError = false, details = []) {
-  const box = $('list-notice');
-  box.className = `notice ${isError ? 'error' : 'ok'}`;
-  box.replaceChildren(h('p', {}, text), details.length ? h('ul', {}, details.map(d => h('li', {}, d))) : null);
-  box.hidden = false;
-  if (!isError) setTimeout(() => { box.hidden = true; }, 4000);
-}
-
-function postExercise(data, replacing) {
-  return fetch(replacing ? `/api/exercises/${encodeURIComponent(replacing)}` : '/api/exercises', {
-    method: replacing ? 'PUT' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
 }
 
 // Editor: form <-> text
@@ -229,8 +135,8 @@ $('save').onclick = async () => {
     return;
   }
   dirty = false;
-  location.hash = '';
-  setTimeout(() => showNotice(`Saved ${body.label}.`), 0);
+  session.set('notice', `Saved ${body.label}.`);
+  location.href = returnTo;
 };
 
 /** The draft as it should be saved: options that don't apply to a rule's timing are dropped. */
