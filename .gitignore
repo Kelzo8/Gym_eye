@@ -5,6 +5,11 @@ cache/
 __pycache__/
 *.png
 !static/*.png
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
 .pytest_cache/
 .DS_Store
 occulsion_recordsings/*.MOV

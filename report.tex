@@ -8,6 +8,7 @@
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage{float}
+\usepackage{booktabs}
 
 \begin{document}
 
@@ -130,6 +131,36 @@ two frames in flight to hide this latency.
 \textbf{Exercise-switching effort.} Moving from one active exercise to another
 takes three taps (Back, choose exercise, Start camera), and starting an
 exercise from the home screen takes two.
+
+Figure~\ref{fig:ux-latency} plots each of the ten observed frame round trips.
+These are laptop-to-server measurements through Tailscale, not phone display
+latencies. The test was run on 11 December 2026; subsequent application-code
+commits in the repository are dated no later than that day, while the
+13 December commit changed report documents only.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{docs/ux-latency.png}
+\caption{Ten post-warm-up WebSocket frame round trips (ms). Median 15.21 ms.}
+\label{fig:ux-latency}
+\end{figure}
+
+\appendix
+\section{UX Measurement Details}
+The WebSocket test sent ten post-warm-up 480-pixel-equivalent JPEG frames at
+quality 0.70 through the live Tailscale endpoint, using the MediaPipe lite
+model. Round-trip samples were 10.55, 12.62, 13.74, 13.72, 15.47, 16.58,
+15.57, 16.64, 15.59 and 14.95 ms. Their median was 15.21 ms (range
+10.55--16.64 ms). Median decode, inference and analysis times were 0.30,
+13.55 and 0.00 ms respectively; analysis is rounded to 0.1 ms in the server
+telemetry. The frame round trip includes transport and server processing;
+screen paint scheduling is additional and was not instrumented.
+
+The page request checks returned HTTP 200: the first Tailscale HTTPS request
+took 340.951 ms and a repeat request took 28.442 ms. Exercise switching was
+counted from the live session: Back, choose another exercise, then Start,
+for three taps. These figures describe a single laptop configuration and
+are not population-level usability results.
 
 \section{Discussion and Limitations}
 

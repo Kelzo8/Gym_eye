@@ -1,5 +1,5 @@
 digraph GymEye {
-  graph [rankdir=LR, bgcolor="white", pad=0.3, nodesep=0.45, ranksep=0.8,
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.65, ranksep=0.9,
          splines=ortho, fontname="Helvetica", fontsize=18,
          label="GymEye — system architecture", labelloc=t]
   node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11,
@@ -12,12 +12,10 @@ digraph GymEye {
     capture [label="Live workout\nCamera frames + timestamp", fillcolor="#eff6ff", color="#2563eb"]
     live [label="Live feedback\nSkeleton · rep count · cues", fillcolor="#eff6ff", color="#2563eb"]
     pages [label="Other pages\nExercise editor · recordings", fillcolor="#eff6ff", color="#2563eb"]
-    capture -> live [style=invis]
-    live -> pages [style=invis]
   }
 
   subgraph cluster_server {
-    label="GYMEYE SERVER"; color="#16a34a"; style="rounded"; fontcolor="#15803d"
+    label="SERVER"; color="#16a34a"; penwidth=2; style="rounded"; fontcolor="#15803d"
     ws [label="Live WebSocket", fillcolor="#ecfdf5", color="#16a34a"]
     pipeline [label="Process each frame\nDecode → MediaPipe pose → analysis\nFiltering · geometry · rep/form rules", fillcolor="#dcfce7", color="#16a34a"]
     api [label="HTTP API\nExercises · recordings · speech", fillcolor="#ecfdf5", color="#16a34a"]
@@ -37,18 +35,15 @@ digraph GymEye {
   capture -> ws [label="JPEG + time"]
   ws -> pipeline
   pipeline -> live [label="pose + feedback"]
+  pages -> api [label="HTTP"]
   api -> pages [label="page data"]
-  pages -> api [label="HTTP", constraint=false]
-  api -> records
-  api -> speech
+  api -> records [label="recording requests"]
+  api -> speech [label="cue text"]
   speech -> live [label="audio"]
-  pipeline -> records [label="when recording"]
+  pipeline -> records [label="optional recording"]
   exercises -> pipeline [label="rules"]
-  model -> pipeline [label="pose model"]
-  records -> recordings [label="write / read"]
-  recordings -> offline [label="recording input"]
-  offline -> pipeline [label="shared analysis", constraint=false]
+  model -> pipeline [label="model"]
+  records -> recordings [label="save / replay"]
+  offline -> recordings [label="recording input"]
 
-  { rank=same; ws; api }
-  { rank=same; pipeline; records; speech }
 }
