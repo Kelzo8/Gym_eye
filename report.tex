@@ -2,13 +2,19 @@
 \IEEEoverridecommandlockouts
 
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage{float}
 \usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\lstset{basicstyle=\ttfamily\footnotesize, columns=fullflexible, breaklines=true,
+  frame=single, framerule=0.3pt, xleftmargin=2pt, xrightmargin=2pt}
 
 \begin{document}
 
@@ -20,163 +26,706 @@
 Limerick, Ireland \\
 23370858@studentmail.ul.ie}
 \and
-\IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
+\IEEEauthorblockN{2\textsuperscript{nd} Fred Sheppard}
 \IEEEauthorblockA{\textit{Immersive Software Engineering} \\
 \textit{University of Limerick}\\
 Limerick, Ireland \\
-email address}
+23361433@studentmail.ul.ie}
 \and
-\IEEEauthorblockN{3\textsuperscript{rd} Given Name Surname}
+\IEEEauthorblockN{3\textsuperscript{rd} T\'ola Bowen MacCurt\'ain}
 \IEEEauthorblockA{\textit{Immersive Software Engineering} \\
 \textit{University of Limerick}\\
 Limerick, Ireland \\
-email address}
+23383372@studentmail.ul.ie}
 }
 
 \maketitle
 
 \begin{abstract}
-GymEye is a computer-vision exercise coach that runs in a phone browser. The
-phone streams camera frames to a Python server that runs MediaPipe Pose and a
-custom analysis pipeline for temporal filtering, joint-angle geometry, rep
-counting, form rules and occlusion handling. The result is returned as a
-skeleton overlay, rep counts and spoken cues. On our labelled test clips, the
-occlusion-handling changes raised exact rep-count accuracy from 78\% to 100\%
-on nine occlusion clips, and the live path measured a 15.2\,ms median server
-and transport round trip. The main lesson was that the pose model is only
-one part of the system: filtering, geometry and defensive handling of
-unreliable landmarks decide whether feedback is trustworthy. Repository:
-\url{https://github.com/Kelzo8/Gym_eye}
+% The spec requires the repository link at the end of the abstract.
+Poor exercise form is a common cause of avoidable injury, and after being
+injured by it ourselves we wanted a coach in your pocket that talks you
+through every rep. GymEye is a web app: your phone streams its camera to a
+server, which runs MediaPipe's BlazePose model and our own pipeline of
+temporal filtering, joint-angle geometry, rep counting and form rules, then
+returns live on-screen and spoken cues. Unlike the commercial products we
+reviewed, it lets users define their own exercises as short rule files, and
+it keeps counting when body parts are hidden or out of frame. On 17 labelled
+clips, our occlusion and accuracy changes raised exact rep counts from 41\%
+to 88\% (100\% on real clips), with a 15\,ms median frame round trip. Our
+main lesson was that the pose model is only part of the system: filtering,
+geometry and scepticism about the model's guesses decide whether the
+feedback can be trusted. Repository: \url{https://github.com/Kelzo8/Gym_eye}
 \end{abstract}
 
+% ---------------------------------------------------------------------------
 \section{Introduction}
-Poor exercise technique is a common cause of avoidable injury, and people who
-train alone have no one to check their form. This is a personal problem for our
-team, since one of us suffered a back injury caused by poor form during
-training. GymEye tries to provide a low-barrier form check: the user props up
-a phone, chooses an exercise and receives rep counts and live form cues on
-screen and out loud, with no wearables or special hardware.
 
-The contributions of this work are: (i) a phone-to-server pose pipeline with
-low-latency feedback, (ii) a rep counter and form-rule engine built on
-filtered joint angles, (iii) explicit handling of occlusion and out-of-frame
-body parts, and (iv) an evaluation on labelled clips plus UX measurements.
+Poor exercise technique is a common cause of avoidable training injury, and
+people who train alone have nobody to check their form. The problem is a
+personal one for our team: one of us suffered a back injury caused by poor
+form during training. A coach or physiotherapist can spot these faults, but
+they are expensive and rarely present for every session. GymEye aims to be a
+low-barrier alternative: the user props up a phone, chooses an exercise and
+receives a rep count and live form cues, on screen and out loud, with no
+wearables or special hardware.
 
+This project continues an idea we first built at the Computer Vision
+hackathon in late November. There, a Raspberry Pi with a camera module
+watched the user in the gym, counted their squats and showed bad form on a
+laptop. For this module we rebuilt GymEye from scratch on that premise,
+carrying no code over, and took it beyond the prototype in four directions:
+\begin{enumerate}
+\item \textbf{Any exercise, defined by the user.} Exercises are now plain
+data: the angle that reps are counted on, how deep a rep must go, and a list
+of form rules over a catalogue of geometric features. Users create, edit,
+import and export them from an in-app editor, and the server loads them
+without restarting. This is our differentiator: none of the commercial
+products we reviewed lets the end user define a new exercise themselves
+(Section~\ref{sec:commercial}).
+\item \textbf{The phone as camera and display.} The Raspberry Pi and laptop
+are replaced by the user's own phone, which streams its camera to the
+server, shows the feedback and installs to the home screen as an app.
+\item \textbf{Occlusion handling.} Reps are still counted correctly when the
+feet are out of frame or a bag hides the torso, and the app fails safe when
+it cannot see enough.
+\item \textbf{New exercises and functionality.} Push-ups join squats as a
+built-in exercise, alongside any exercise the user adds. We also added set
+recordings with skeleton playback and angle charts, a per-set summary,
+spoken cues that play with the phone on silent, and offline evaluation
+tooling.
+\end{enumerate}
+Over the project, exact rep counts on our labelled clips rose from 41\% to
+88\% (100\% on real clips), for under 0.4\,ms of analysis per frame.
+
+% ---------------------------------------------------------------------------
 \section{Commercial Approaches}
-Camera-based movement analysis is already used commercially in several
-settings.
+\label{sec:commercial}
 
-\textbf{KinetikIQ} provides AI-powered 3D movement analysis using only an
-iPhone or iPad, with no wearables or specialised hardware. It offers more than
-75 standardised assessments covering mobility, posture and jumps, and is used
-by coaches, sports performance teams and clinicians \cite{kinetikiq}.
+Camera- and sensor-based form coaching is already sold commercially
+(Table~\ref{tab:commercial}). \textbf{Tempo Studio} pairs real weights
+with a time-of-flight depth sensor that builds a 3D skeleton about 30 times
+per second and tracks joint angles, range of motion and tempo~\cite{tempo}.
+\textbf{Tonal} gives form feedback from its cable sensors, sampled 60 times a
+second, on 111 strength exercises~\cite{tonalform}; its later Smart View adds a
+phone camera placed side-on to the user~\cite{tonalsmartview}.
+\textbf{Peloton}'s Cross Training Bike+ has a movement-tracking camera,
+from which its Peloton IQ software counts reps and gives form feedback in
+Peloton's own workouts~\cite{peloton}. \textbf{Kemtai}
+runs computer-vision feedback on any device with a camera~\cite{kisaco},
+mainly for remote physiotherapy~\cite{kemtai}, with a library of over 2{,}000
+exercises; clinics can upload their own exercises, to which Kemtai then adds
+its AI feedback layer~\cite{kemtailib}. \textbf{KinetikIQ} performs 3D
+movement analysis from an iPhone or iPad across more than 75 standardised
+assessments for coaches and clinicians~\cite{kinetikiq}.
 
-\textbf{Kemtai} is an exercise platform that uses computer vision to analyse
-human motion on any device with a camera and give real-time guidance,
-corrective feedback and scoring \cite{kisaco}. It is used for home fitness and
-remote physiotherapy \cite{kemtai}.
+\begin{table}[t]
+\caption{Commercial form-coaching products.}
+\label{tab:commercial}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lXl@{}}
+\toprule
+Product & Sensing & Who adds exercises \\
+\midrule
+Tempo Studio & Time-of-flight depth & Vendor \\
+Tonal & Cable sensors; camera & Vendor (111 moves) \\
+Peloton IQ & Camera on the bike & Vendor (classes) \\
+Kemtai & Any camera & Vendor; clinics via upload \\
+KinetikIQ & iPhone/iPad camera & Vendor (75+ tests) \\
+\textbf{GymEye} & Phone camera & \textbf{User, in the app} \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\textbf{Tempo Studio} is a home gym that pairs real weights with a
-time-of-flight depth sensor. It builds a 3D skeletal model about 30 times per
-second, tracks joint angles, range of motion and rep tempo, and shows form
-cues on an integrated screen \cite{tempo}.
+Two observations follow. First, dedicated hardware buys accuracy that a
+single RGB camera lacks; Tonal's camera layer, like ours, asks for a side-on
+view. Second, every product ships a library curated by the vendor; even
+Kemtai's custom exercises pass through Kemtai. A user who wants coaching on a
+movement outside the catalogue, such as an exercise from their own
+physiotherapist, has no recourse. In GymEye the
+exercise definition is open: a short file that the user writes in the app,
+can share, and that runs on the same engine as the built-in exercises.
 
+% ---------------------------------------------------------------------------
 \section{Theoretical Background}
 
+\subsection{Human pose estimation}
+Pose estimation localises a fixed set of body keypoints in an image.
+\emph{Bottom-up} methods detect every keypoint in the image and then group
+them into people, as OpenPose does with part affinity
+fields~\cite{openpose}; \emph{top-down} methods first detect each person and
+then estimate keypoints within that crop. Keypoints are either regressed
+directly as coordinates~\cite{deeppose} or predicted as one heatmap per
+keypoint, whose peak gives the location~\cite{hourglass}. Heatmaps train
+more reliably but need a costly high-resolution decoder.
+
+\subsection{BlazePose and MediaPipe Pose Landmarker}
+\label{sec:blazepose}
+GymEye uses MediaPipe Pose Landmarker~\cite{mediapipe}, which is built on
+BlazePose~\cite{blazepose}, a single-person, top-down detector--tracker
+designed for mobile devices.
+
+\textbf{Detector.} General person detectors rely on non-maximum
+suppression, which breaks down for articulated bodies whose boxes overlap
+heavily. BlazePose instead detects the most rigid, high-contrast part of the
+body, the face, using the BlazeFace detector~\cite{blazeface} as a proxy for
+the person, and so assumes that the head is visible. Alongside the face box
+it regresses alignment parameters: the midpoint between the hips, the size
+of a circle circumscribing the whole person, and the incline of the line
+from mid-hip to mid-shoulder. These define a rotated, scaled square crop
+with the hips at its centre and the torso upright, so the landmark network
+always sees the person in a canonical position.
+
+\textbf{Landmark network.} From the crop, a second network predicts 33
+keypoints (a superset of the COCO, BlazeFace and BlazePalm points, so it
+includes the face, hands and feet), a visibility score per keypoint, a
+person-presence score and the region of interest for the next frame. It is
+trained with a combined heatmap, offset and regression objective: an
+encoder--decoder in the style of a stacked hourglass produces heatmaps and
+offsets, and a regression encoder that follows it outputs the coordinates.
+Skip connections join all stages, but gradients from the regression encoder
+are stopped from flowing back into the heatmap features. At inference the
+heatmap and offset heads are removed, leaving only the cheap regression
+path~\cite{blazepose}.
+
+\textbf{Tracking.} In video mode, the crop for each frame comes from the
+previous frame's keypoints; the detector runs again only when the presence
+score says the person has been lost. Tracking is therefore much cheaper than
+detection, and a lost person costs a fresh detection, from which the
+landmarks take a few frames to settle.
+
+\textbf{Training and occlusion.} BlazePose was trained on 60K images of
+people in common poses and 25K images of a single person performing fitness
+exercises. Occlusions were simulated with randomly coloured rectangles, and
+a visibility classifier was trained to flag occluded points~\cite{blazepose}.
+The consequence matters for us: the network is trained to give a plausible
+position for \emph{every} keypoint, hidden or not, so its guesses for hidden
+joints are confident and smooth. The face-based detector also explains why
+hiding the head causes the tracking failures reported in
+Section~\ref{sec:results}.
+
+\textbf{Variants and accuracy.} BlazePose Lite has 1.3M parameters
+(2.7\,MFLOP) and Full has 3.5M (6.9\,MFLOP); MediaPipe adds a larger Heavy
+model. BlazePose runs at over 30\,fps on a Pixel~2 phone. On a yoga and
+fitness test set, BlazePose Full scored 84.5 PCK@0.2 (a keypoint is
+correct if it lies within 20\% of the torso size of the truth), against
+83.4 for OpenPose running on a 20-core desktop CPU~\cite{blazepose}.
+
+\textbf{3D world landmarks.} MediaPipe also returns \emph{world}
+landmarks: metric 3D coordinates centred between the hips~\cite{mediapipe},
+learnt from 3D pseudo-ground truth obtained by fitting the GHUM statistical
+body model to images~\cite{ghum}. Their depth is inferred from learnt
+priors, not measured.
+
+\subsection{Single-view geometry}
+Under perspective projection, a point $(X,Y,Z)$ maps to
+$(fX/Z,\,fY/Z)$, and angles are not preserved: a joint angle measured in the
+image equals the true angle only when the limb moves in a plane parallel to
+the image plane~\cite{visionbook}. Image lengths scale with $f/Z$, so any
+distance threshold must be normalised by a reference length at the same
+depth. When the person's depth extent is small compared with their
+distance from the camera, the projection is close to scaled orthographic,
+and a horizontal segment of length $L$ rotated by yaw $\psi$ projects to
+$L\lvert\cos\psi\rvert$.
+
+\subsection{Temporal filtering}
+Per-frame landmarks jitter, and live feedback can only use past frames. A
+causal first-order low-pass filter,
+$\hat{x}_t = \alpha x_t + (1-\alpha)\hat{x}_{t-1}$ with
+$\alpha = 1/(1+\tau/T_e)$ and $\tau = 1/(2\pi f_c)$, trades jitter against
+lag through the cutoff $f_c$. The One-Euro filter~\cite{oneeuro} adapts the
+cutoff to speed, $f_c = f_{\min} + \beta\lvert\dot{\hat{x}}\rvert$, where the
+derivative is itself low-pass filtered: a still landmark is smoothed
+heavily and a moving one follows with little lag.
+
+\subsection{Other domains}
+BlazePose was designed for fitness and yoga tracking, and its authors also
+target sign language recognition, gestural control and augmented
+reality~\cite{blazepose}. The same pose-estimation approach underlies remote
+physiotherapy~\cite{kemtai}, sports performance assessment~\cite{kinetikiq}
+and, more widely, markerless motion capture for animation and ergonomics.
+
+% ---------------------------------------------------------------------------
 \section{Implementation}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{docs/architecture.png}
-\caption{GymEye architecture.}
-\label{fig:arch}
-\end{figure}
+\subsection{Architecture}
+GymEye is a phone web app and a Python server (Fig.~\ref{fig:arch}). The
+phone captures its camera at up to $1280\times720$, scales each frame to
+640\,px wide, encodes it as JPEG (quality 0.7) and sends it with its capture
+timestamp over a secure WebSocket. The server decodes the frame, runs Pose
+Landmarker in video mode (one person, Full model, confidence threshold 0.5),
+analyses the result and returns the landmarks, rep phase and count, cues and
+per-stage timings. The phone draws the skeleton, highlights the joints of any
+broken rule and speaks the cues.
 
+Running inference on a server rather than on the phone means that one
+Python implementation drives the live app, the recordings viewer and the
+offline evaluation, so every number in Section~\ref{sec:results} comes from
+the code that runs live. The cost is a network round trip; we measured a
+median of 15\,ms for the whole frame round trip, inference included
+(Table~\ref{tab:ux}). Browsers grant camera access only over HTTPS, which
+Tailscale provides. Filters
+use the phone's capture timestamps rather than arrival times, so network
+jitter does not distort time steps or velocities. The phone keeps two frames
+in flight, encoding the next while the server processes the last.
+Recordings store the raw, unfiltered landmarks, so filters, thresholds and
+rules can be re-tuned and replayed without re-running the model.
+
+\subsection{Landmark conditioning}
+Landmarks are converted to pixels before any geometry, because normalised
+coordinates scale $x$ and $y$ differently in a non-square frame. Each
+landmark passes through a One-Euro filter ($f_{\min}=1.5$\,Hz, $\beta=5$).
+The visibility scores are filtered too, so that features do not flicker on
+and off around the threshold, and a landmark whose visibility falls below
+0.5 holds its last trusted position instead of following the model's guess.
+We chose the filter parameters with a jitter--lag sweep on a clean squat
+clip: the raw knee angle had 1.13\textdegree{} jitter (RMS second
+difference); our setting halves this to 0.56\textdegree{} with at most one
+frame (33\,ms) of lag, while heavier smoothing ($f_{\min}=0.5$, $\beta=0$)
+reaches 0.23\textdegree{} at the price of 233\,ms of lag, which would make
+cues trail the movement. The tracked side of the body is the one whose
+joints are more visible, with a margin of 0.15 so that it does not flip.
+
+\subsection{Geometric features}
+From the tracked side, the server computes 14 per-frame features: knee, hip,
+elbow and shoulder--hip--ankle angles, each in 2D and from the 3D world
+landmarks; torso lean from vertical; hip sag and head drop as signed
+perpendicular offsets from the body line; hip depth relative to the knee;
+knee travel past the toes; and foot pitch. Every distance is divided by
+torso length in pixels, so thresholds hold at any distance from the camera.
+
+Because 2D angles are faithful only side-on, each exercise declares a
+preferred view and the app checks it. Body yaw comes from foreshortening:
+the image widths of the shoulders and hips, divided by torso length, are
+compared with the ratios we measured on a person facing the camera (0.65 and
+0.40), giving $\psi = \arccos(\text{ratio}/\text{frontal})$. Using only the
+torso means that a user looking at the screen while side-on still reads as
+side-on; MediaPipe's learnt 3D yaw, by contrast, drifts towards frontal
+whenever the face is visible. The view uses hysteresis (side-on from
+50\textdegree, lost below 40\textdegree) and is only updated between reps,
+because squatting spreads the hip landmarks and lowers the apparent yaw.
+
+Features listed as \emph{calibrated} are measured relative to their own
+value while the user stands still at the top. For foot pitch this cancels
+both camera tilt and the heel landmark sitting above the sole. Estimating the
+floor from the heel--toe line was tried and rejected: on real recordings it
+drifted to a $-12$\textdegree{} tilt and raised false heel warnings. The
+heel-lift threshold came from our labelled squats: real lifts held at least
+11.4\textdegree{} of foot pitch for 0.4\,s, and flat heels at most
+8.9\textdegree{}, so a lift must exceed 10\textdegree{} for 0.4\,s.
+
+\subsection{Rep counting}
+A state machine (top, descending, ascending) runs on the exercise's signal
+angle and its low-pass filtered angular velocity. A rep starts once the
+angle falls 12\textdegree{} below the running top; the bottom is where the
+velocity turns positive (above 15\textdegree/s), provided the rep has
+covered the minimum range, so that smaller wobbles are discarded; and the
+rep completes when the angle regains the top threshold, or recovers 75\% of
+its range as the velocity settles. Because turning points come from the sign
+of the velocity rather than fixed angles, a shallow attempt is still
+recognised: it is not counted, and the user is told why. At about 10\,fps the
+top of a fast push-up can fall between frames, so the counter tracks the
+highest angle reached on the way up, including the unsmoothed value, and
+counts the rep the moment its top is reached.
+
+An exercise's depth is either an angle the signal must pass or a condition
+on another feature that must hold for at least 0.1\,s and two frames at the
+deepest point. Squats use the second: the hip must come within 0.2 torso
+lengths of knee height. Knee angle alone is misleading, because lifting the
+heels tips the shins forward and closes the knee without lowering the hips;
+this passed shallow squats as reps in three of our labelled clips
+(Table~\ref{tab:clips}).
+
+Form rules compare one feature with a limit, during reps, the descent, the
+ascent, always, or once per finished rep using its statistics (bottom,
+lockout, range, descent and ascent times). A fault must persist for a hold
+time before it fires, and a cooldown stops it repeating. \emph{Warnings}
+stop a rep counting as good and silence its number; \emph{tips} do not.
+Faults are only reported once a rep is deep enough to count, so getting up
+off the floor after push-ups is not flagged. Some features depend on build:
+one tester with long thighs (0.82 torso lengths) leaned 48--52\textdegree{}
+in good squats, while for another (0.73) 40\textdegree{} was a visible
+fault, and neither a fixed angle nor a geometric alternative separated them.
+A rule can therefore carry a \emph{personal tolerance}: its limit becomes the
+median peak of the user's earlier reps plus the tolerance, capped by the
+absolute limit (for squat lean, a tolerance of 12\textdegree{} under a cap
+of 60\textdegree).
+
+\subsection{Exercises as data}
+Everything specific to an exercise lives in a JSON file; the engine itself is
+generic. A file gives the signal angle and its thresholds, an optional depth
+condition, the joints it needs, the preferred view, calibrated features, an
+optional starting position (push-ups need the torso more than 50\textdegree{}
+from vertical before reps may start) and its rules. A complete lunge
+definition takes 15 lines (Listing~\ref{lst:lunge}). The built-in
+exercises are ordinary files with no special treatment, so a user-defined
+exercise gets the same filtering, occlusion handling, setup checks and
+summaries as they do.
+
+The editor builds its menus from a schema served by the server, listing each
+feature with its unit and description. Every save is validated, and errors
+name the exact field (e.g.\ \code{rules[2].above: must be a number}). Writes
+are atomic, and the server re-reads the folder whenever its contents change,
+so files copied in from another machine appear without a restart.
+
+\subsection{Occlusion handling}
+MediaPipe always returns all 33 landmarks, and its visibility score cannot be
+trusted on its own: we measured up to 0.8 for ankles outside the frame and
+0.9--1.0 for shoulders hidden behind a bag. GymEye therefore:
+\begin{itemize}
+\item treats landmarks outside the image as not visible, whatever their score;
+\item requires only the joints of the counting angle and the starting
+position (hip, knee and ankle for squats; shoulder, elbow, wrist and hip for
+push-ups). Other missing parts switch off only the rules that depend on
+them, with a small note such as `Can't see your ankle, knee: 3 form checks
+off' instead of a blocking message;
+\item extrapolates a hidden ankle one thigh-length beyond the knee (a
+straight leg with shin and thigh of similar length), so hip-sag and
+body-line checks keep working with the feet out of frame;
+\item judges yaw from the shoulders and hips separately and takes the more
+side-on reading, because a hidden girdle is guessed too wide, never too narrow;
+\item checks framing, distance and view only between reps, so a joint hidden
+briefly mid-rep (knees behind a bag at the bottom of a squat) skips those
+frames rather than stopping the rep;
+\item ignores the first 0.2\,s after tracking is regained, when angles jump
+while the model settles, and never calls a rep shallow if its bottom fell in
+a dropout, since its depth was not seen.
+\end{itemize}
+Bone-length consistency was tried as a test for guessed landmarks and
+rejected: arm lengths vary as much when foreshortened as when hidden.
+
+% ---------------------------------------------------------------------------
 \section{Testing Methodology}
+\label{sec:testing}
 
+\subsection{Setup}
+All tests replay recorded landmarks through the full analysis, so they need
+neither a camera nor the model and are deterministic. There are three tiers.
+
+\textbf{Unit and synthetic tests} cover the geometry, the filters, the rep
+counter (noisy reps, twitches, a missing lockout) and the exercise files
+(round trip, every error named). Procedural side-on stick figures drive the
+whole pipeline through good and shallow squats, forward lean, heel lifts,
+good push-ups and sagging hips.
+
+\textbf{Recorded edge cases} come from the app's own Record button, which
+saves the raw landmarks of a live set. Six such recordings are pinned to
+specific behaviours:
+side-on while looking at the camera; a forward lean on the second rep only;
+a heel lift while the tracked side switches; a long-thighed tester's good
+squats, which must not be told `chest up'; push-ups from the knees; and
+eleven fast push-ups at about 10\,fps, including a 350\,ms frame gap, after
+which getting up off the floor must not be warned.
+
+\textbf{Labelled occlusion clips} measure accuracy. Nine real phone videos
+of two testers, filmed in one room from the same camera angle, were labelled
+by hand with the rep count and the cues that should fire. Besides a clean reference, they cover feet or legs out of
+frame, a tote bag hiding the arms, shoulders and head, and a bag behind the
+head with the arms raised; several contain deliberately shallow squats that
+must not count. A further eight clips are generated: a tool draws occluders
+onto the pixels of clean labelled clips and runs MediaPipe again. Occluders
+are crops (camera too close or too low), a fixed box (a chair over the
+shins), and boxes or a disc that follow a joint (hips, face, a weight plate
+at the hands, a bag at the chest). Because the occluder is drawn before
+inference, each recording captures the model's real response, including its
+confident guesses, while the right answer is known from the clean clip; this
+mirrors BlazePose's own random-rectangle training augmentation. In all, the
+17 clips hold 6{,}541 frames (217\,s at 30\,fps). A final test slides the
+frame edge across a clean push-up set: reps must hold while the arms and
+hips are in view, and stop once they are not.
+
+\subsection{Success, failure and edge cases}
+A clip passes if the rep count is exact, exactly the expected cues fire, and
+setup messages, which cover the screen, appear on at most 10\% of frames
+during the set (30\% for the bag at the chest, where the model's doubt is
+genuine). Known failures run as \emph{strict} expected failures, so the
+suite alerts us if one starts passing, and a separate fail-safe test checks
+that they may miss reps but never invent them. We report the exact-count
+rate, mean absolute error (MAE) of the count, precision and recall of the
+`Go lower' cue, the number of clips with an unexpected cue, and the share
+of in-set frames showing a setup message. The suite currently has 69
+passing tests and 4 strict expected failures, and runs in 6.4\,s on an
+Apple M2.
+
+% ---------------------------------------------------------------------------
 \section{Results and Performance Analysis}
-\subsection{UX Performance}
-We tracked three UX metrics, measured on a MacBook Air server through the
-Tailscale HTTPS route with the \texttt{lite} pose model and 480\,px-equivalent
-JPEG input (quality 0.70) (Table~\ref{tab:ux}).
+\label{sec:results}
 
-\begin{table}[H]
-\caption{UX performance measurements.}
-\label{tab:ux}
+\subsection{Accuracy}
+We built accuracy from a mixture of synthetic and real data. Synthetic stick
+figures came first: before we had any footage, they let us develop the
+filters, geometry and rep counter against angles we knew exactly. Real data
+then came from the app itself. Because its Record button saves the raw
+landmarks of a set, any set we performed, good or bad, became a test case
+that we could label, replay through the current code and keep in the suite,
+and the offline tool converted our occlusion videos into the same format.
+This gave us a short development loop: record a set, label what should
+happen, change the code, then replay every recording in a few seconds to
+confirm the fix and catch regressions. The loop kept progress quick, and
+every fault we met in a real set became a permanent test.
+
+Table~\ref{tab:ablation} shows where the loop took us on the 17 labelled
+clips, replayed through three snapshots of the code: our first complete
+pipeline (\emph{Baseline}), the version after occlusion handling, and the
+current one (per-clip results in Table~\ref{tab:clips}).
+
+\begin{table}[t]
+\caption{Accuracy on the same 17 labelled recordings.}
+\label{tab:ablation}
 \centering
-\begin{tabular}{lc}
-\hline
-Metric & Result \\
-\hline
-Live frame round trip (median, $n=10$) & 15.21\,ms \\
-Round-trip range & 10.55--16.64\,ms \\
-Server JPEG decode (median) & 0.30\,ms \\
-MediaPipe inference (median) & 13.55\,ms \\
-Exercise switching & 3 taps \\
-Home page, Tailscale HTTPS (repeat) & 28.4\,ms \\
-First Tailscale HTTPS request & 341\,ms \\
-Automated tests & 38 passed \\
-\hline
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Metric & Baseline & +Occlusion & Current \\
+\midrule
+Exact reps, real clips (9) & 5 (56\%) & 7 (78\%) & \textbf{9 (100\%)} \\
+Exact reps, generated (8) & 2 (25\%) & 5 (63\%) & \textbf{6 (75\%)} \\
+Exact reps, all (17) & 7 (41\%) & 12 (71\%) & \textbf{15 (88\%)} \\
+Rep-count MAE, all & 1.18 & 0.53 & \textbf{0.18} \\
+`Go lower' precision & 0.29 & 0.67 & \textbf{0.83} \\
+`Go lower' recall & 0.40 & 0.40 & \textbf{1.00} \\
+Clips with an unexpected cue & 10 & 6 & \textbf{3} \\
+Clips fully correct & 2 & 9 & \textbf{13} \\
+Setup messages in set, mean & 23.5\% & \textbf{2.9\%} & \textbf{2.9\%} \\
+Setup messages in set, worst & 58\% & \textbf{29\%} & \textbf{29\%} \\
+\bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Feedback responsiveness.} The 15.21\,ms median covers transport,
-decode, inference and analysis, with inference the dominant stage. The
-browser's paint adds up to about 16.7\,ms on a 60\,Hz display, so the figure
-is not photon-to-photon latency. In practice the phone's throughput of about
-10\,fps is limited by the round trip and JPEG encoding rather than by
-inference, since the server alone can process about 125\,fps. The phone keeps
-two frames in flight to hide this latency.
+Exact rep counts rose from 41\% to 88\%, and to 100\% on the nine real
+clips. `Go lower' now fires on every shallow squat (recall 1.00), and the
+share of in-set frames covered by a setup message fell from 23.5\% to
+2.9\%. The two clips that still miss reps are generated cases with the face
+hidden, where the pose model's landmarks become erratic or are lost
+(Section~\ref{sec:blazepose}); even then GymEye misses reps rather than
+inventing them. The same recordings let us choose the pose model's settings
+without filming again: on an earlier clip set, the Full model at a
+confidence threshold of 0.1 counted 13/17 clips exactly and the Heavy model
+at 0.1 only 7/17 (at 52\,ms per frame against 12\,ms), against 14/17 for
+Full at 0.5, which we kept as the default.
 
-\textbf{Exercise-switching effort.} Moving from one active exercise to another
-takes three taps (Back, choose exercise, Start camera), and starting an
-exercise from the home screen takes two.
+\subsection{Latency and UX}
+We measured three UX metrics on a MacBook Air server through the Tailscale
+HTTPS route, using that server's settings, the Lite model and
+480\,px-equivalent JPEG frames (Table~\ref{tab:ux}, Fig.~\ref{fig:ux-latency}). The median frame round
+trip of 15.2\,ms covers transport, decode, inference and analysis, and
+inference dominates it. The analysis itself, including the generic rule
+engine, takes a median of 0.23\,ms per frame (0.34\,ms at worst) when the 17
+clips are replayed on an Apple M2, so the flexibility of user-defined
+exercises has no measurable cost. Paint adds up to 16.7\,ms at 60\,Hz, so
+this is not photon-to-photon latency. In
+practice the phone sends about 10\,fps, limited by the round trip and JPEG
+encoding rather than by inference, which alone would allow around 70\,fps.
+Switching from one exercise to another takes two taps (back, choose), and
+starting one from the home page takes a single click.
 
-Figure~\ref{fig:ux-latency} plots each of the ten observed frame round trips.
-These are laptop-to-server measurements through Tailscale, not phone display
-latencies. The test was run on 11 December 2026; subsequent application-code
-commits in the repository are dated no later than that day, while the
-13 December commit changed report documents only.
+\begin{table}[t]
+\caption{Latency and UX measurements (MacBook Air server, Lite model).}
+\label{tab:ux}
+\centering
+\footnotesize
+\begin{tabular}{@{}lc@{}}
+\toprule
+Metric & Result \\
+\midrule
+Frame round trip, median ($n=10$) & 15.2\,ms \\
+Frame round trip, range & 10.6--16.6\,ms \\
+Server JPEG decode, median & 0.30\,ms \\
+Pose inference, median & 13.6\,ms \\
+Analysis, median (replay on Apple M2) & 0.23\,ms \\
+Home page, repeat HTTPS request & 28.4\,ms \\
+Home page, first HTTPS request (incl.\ TLS) & 341\,ms \\
+Taps to switch exercise (from home page) & 2 (1) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Discussion and Limitations}
+
+A single RGB camera constrains GymEye in the ways the commercial products
+avoid with extra hardware. 2D angles are only faithful side-on, so faults
+seen best from the front, such as knees collapsing inwards, are not
+measured, and MediaPipe's learnt depth was too unreliable to replace the
+side-on view. Pose tracking also depends on the face being visible.
+Our evaluation is small: 17 clips from two testers in one room, all from one
+camera angle, and horizontal bodies, low cameras, poor light and loose
+clothing all lower landmark visibility, so neither the accuracy nor the
+latency figures are population-level results. User-defined exercises are only as good as their
+thresholds: the editor checks a definition's structure, not whether its
+rules are biomechanically sound, so a new exercise should be tuned by
+replaying recorded sets through it. Frames are never stored; only landmarks
+are, when recording.
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+
+GymEye grows a Raspberry Pi squat counter from a hackathon into a phone
+exercise coach that users can extend themselves: any exercise that can be described by joint angles and
+body geometry can be added as a short definition, and it inherits the same
+filtering, rep counting and occlusion handling as the built-in exercises.
+The main lesson was that the pose model is only one part of the system:
+filtering, geometry and defensive handling of landmarks that the model
+guesses decide whether the feedback can be trusted. Next steps are running inference on the phone to remove the server, testing
+more exercises with more people, and proposing thresholds for a new exercise
+from a recorded demonstration.
+
+% ---------------------------------------------------------------------------
+\begin{thebibliography}{00}
+\bibitem{tempo} Healthcare Discovery, ``Tempo Studio review: 3D AI form
+tracking home gym,'' Apr.\ 2026.
+\url{https://healthcarediscovery.ai/tempo-studio-3d-motion-capture-strength-training/}
+\bibitem{tonalform} Tonal, ``Introducing Form Feedback,'' Nov.\ 2021.
+\url{https://tonal.com/blog/introducing-form-feedback}
+\bibitem{tonalsmartview} Tonal, ``Tonal Smart View,'' Nov.\ 2022.
+\url{https://www.tonal.com/blog/tonal-smart-view/}
+\bibitem{peloton} Peloton, ``Peloton IQ strength training features.''
+\url{https://www.onepeloton.com/en-GB/blog/peloton-iq-strength-training-features}
+\bibitem{kisaco} Kisaco Research, ``Kemtai.''
+\url{https://www.kisacoresearch.com/content/kemtai}
+\bibitem{kemtai} Kemtai, ``How motion tracking technology enhances patient
+engagement,'' Oct.\ 2022.
+\url{https://kemtai.com/blog/how-motion-tracking-technology-enhances-patient-engagement/}
+\bibitem{kemtailib} Kemtai, ``2,000+ expert exercises and variations.''
+\url{https://kemtai.com/product/exercise-library/}
+\bibitem{kinetikiq} KinetikIQ, ``Technology to measure movement.''
+\url{https://www.kinetikiq.com/}
+\bibitem{openpose} Z.~Cao, G.~Hidalgo, T.~Simon, S.-E.~Wei and Y.~Sheikh,
+``OpenPose: Realtime multi-person 2D pose estimation using part affinity
+fields,'' \emph{IEEE Trans.\ Pattern Anal.\ Mach.\ Intell.}, vol.~43, no.~1,
+pp.~172--186, 2021.
+\bibitem{deeppose} A.~Toshev and C.~Szegedy, ``DeepPose: Human pose
+estimation via deep neural networks,'' in \emph{Proc.\ CVPR}, 2014.
+\bibitem{hourglass} A.~Newell, K.~Yang and J.~Deng, ``Stacked hourglass
+networks for human pose estimation,'' in \emph{Proc.\ ECCV}, 2016.
+\bibitem{mediapipe} Google, ``Pose landmark detection guide,'' MediaPipe
+Solutions.
+\url{https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker}
+\bibitem{blazepose} V.~Bazarevsky, I.~Grishchenko, K.~Raveendran, T.~Zhu,
+F.~Zhang and M.~Grundmann, ``BlazePose: On-device real-time body pose
+tracking,'' CVPR Workshop on Computer Vision for Augmented and Virtual
+Reality, 2020, arXiv:2006.10204.
+\bibitem{blazeface} V.~Bazarevsky, Y.~Kartynnik, A.~Vakunov,
+K.~Raveendran and M.~Grundmann, ``BlazeFace: Sub-millisecond neural face
+detection on mobile GPUs,'' arXiv:1907.05047, 2019.
+\bibitem{ghum} I.~Grishchenko \emph{et al.}, ``BlazePose GHUM Holistic:
+Real-time 3D human landmarks and pose estimation,'' arXiv:2206.11678, 2022.
+\bibitem{visionbook} A.~Torralba, P.~Isola and W.~T.~Freeman,
+\emph{Foundations of Computer Vision}. MIT Press, 2024.
+\bibitem{oneeuro} G.~Casiez, N.~Roussel and D.~Vogel, ``1\texteuro{} filter:
+A simple speed-based low-pass filter for noisy input in interactive
+systems,'' in \emph{Proc.\ CHI}, 2012, pp.~2527--2530.
+\end{thebibliography}
+
+% ---------------------------------------------------------------------------
+% Supplementary material: diagrams and supporting detail, outside the 5-page limit.
+\onecolumn
+\section*{Supplementary Material}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\lstlistingname}{Listing}
+\renewcommand{\thelstlisting}{S\arabic{lstlisting}}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{docs/ux-latency.png}
-\caption{Ten post-warm-up WebSocket frame round trips (ms). Median 15.21 ms.}
+\includegraphics[width=\textwidth]{docs/architecture.png}
+\caption{GymEye architecture: the live frame path (phone to WebSocket,
+pose estimation and analysis, and back), the HTTP API for the other pages,
+and the files the server reads and writes.}
+\label{fig:arch}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{docs/squat-signal.pdf}
+\caption{Three full-depth squats (clip 6772). Top: raw and One-Euro filtered
+2D knee angle; dashed lines mark counted reps. Middle: 2D image angle
+against the angle from MediaPipe's 3D world landmarks. Bottom: filtered
+angular velocity, whose sign changes give the turning points. The
+\code{heels} label on the first rep is a known false cue: at full depth,
+MediaPipe's heel point slides up the back of the shoe as the ankle bends.}
+\label{fig:signal}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{docs/ux-latency.pdf}
+\caption{Ten frame round trips through the live Tailscale endpoint after
+warm-up (Lite model, 480\,px-equivalent JPEG at quality 0.70), measured on
+11 December 2026. These are laptop-to-server measurements, not phone
+display latencies.}
 \label{fig:ux-latency}
 \end{figure}
 
-\appendix
-\section{UX Measurement Details}
-The WebSocket test sent ten post-warm-up 480-pixel-equivalent JPEG frames at
-quality 0.70 through the live Tailscale endpoint, using the MediaPipe lite
-model. Round-trip samples were 10.55, 12.62, 13.74, 13.72, 15.47, 16.58,
-15.57, 16.64, 15.59 and 14.95 ms. Their median was 15.21 ms (range
-10.55--16.64 ms). Median decode, inference and analysis times were 0.30,
-13.55 and 0.00 ms respectively; analysis is rounded to 0.1 ms in the server
-telemetry. The frame round trip includes transport and server processing;
-screen paint scheduling is additional and was not instrumented.
+\begin{lstlisting}[caption={A complete lunge definition (from the exercise format documentation). It passes the same validation as the built-in exercises.}, label={lst:lunge}]
+{
+  "format": 1, "name": "lunge", "label": "Lunge",
+  "setup_hint": "Stand side-on, whole body in frame.",
+  "view": "side",
+  "reps": { "signal": "knee_angle", "top": 165, "start_above": 145, "min_range": 40,
+            "depth": 100, "shallow_message": "Go lower: back knee towards the floor" },
+  "required": ["hip", "knee", "ankle"],
+  "calibrated": [],
+  "rules": [
+    { "id": "torso", "message": "Keep your torso upright", "severity": "warn", "during": "reps",
+      "feature": "torso_lean", "above": 25, "joints": ["shoulder", "hip"] },
+    { "id": "lockout", "message": "Stand all the way up", "severity": "tip", "during": "after_rep",
+      "feature": "end", "below": 160 }
+  ]
+}
+\end{lstlisting}
 
-The page request checks returned HTTP 200: the first Tailscale HTTPS request
-took 340.951 ms and a repeat request took 28.442 ms. Exercise switching was
-counted from the live session: Back, choose another exercise, then Start,
-for three taps. These figures describe a single laptop configuration and
-are not population-level usability results.
+\begin{table}[H]
+\caption{Per-clip results: reps counted by each code version against the
+label, and the cues of the current version that were not expected.}
+\label{tab:clips}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}llXcccccl@{}}
+\toprule
+& Clip & Occlusion & Exercise & Label & Baseline & +Occl. & Current & Unexpected cues (current) \\
+\midrule
+Real & 6766 & None (reference) & Push-up & 3 & 3 & 3 & 3 & -- \\
+& 6756 & Feet and lower shins out of frame & Push-up & 2 & 1 & 2 & 2 & -- \\
+& 6757 & Legs out of frame from the knees & Push-up & 2 & 0 & 2 & 2 & -- \\
+& 6758 & Tote bag hides arms, shoulders, head; shallow & Squat & 0 & 2 & 2 & 0 & -- \\
+& 6771 & Tote bag hides arms, shoulders, head; full depth & Squat & 3 & 3 & 3 & 3 & heels (known) \\
+& 6760 & Tote bag hides arms, shoulders, head; half squats & Squat & 0 & 0 & 0 & 0 & -- \\
+& 6772 & Bag behind head, arms raised; full depth & Squat & 3 & 3 & 3 & 3 & heels (known) \\
+& 6763 & Bag behind head, arms raised; shallow & Squat & 0 & 2 & 2 & 0 & -- \\
+& 6764 & Bag behind head, arms raised; half squats & Squat & 0 & 0 & 0 & 0 & -- \\
+\midrule
+Generated & \multicolumn{2}{l}{Feet cropped (camera closer)} & Push-up & 3 & 0 & 3 & 3 & -- \\
+& \multicolumn{2}{l}{Legs cropped before the knees} & Push-up & 3 & 0 & 3 & 3 & -- \\
+& \multicolumn{2}{l}{Fixed box over the shins (chair)} & Push-up & 3 & 0 & 3 & 3 & -- \\
+& \multicolumn{2}{l}{Box following the face} & Push-up & 3 & 2 & 1 & 1 & Go lower (known failure) \\
+& \multicolumn{2}{l}{Box following the hips} & Push-up & 3 & 3 & 3 & 3 & -- \\
+& \multicolumn{2}{l}{Plate at the hands, hiding hands, forearms, head} & Squat & 3 & 3 & 3 & 3 & -- \\
+& \multicolumn{2}{l}{Bag hugged to the chest; shallow} & Squat & 0 & 2 & 2 & 0 & -- \\
+& \multicolumn{2}{l}{Head and shoulders cropped} & Squat & 3 & 2 & 2 & 2 & -- (known failure) \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\section{Discussion and Limitations}
+\noindent\textbf{Known failures.} With a box over the face, the arm
+landmarks become erratic (the elbow angle jumps by over 70\textdegree{}
+between frames); with the head cropped, MediaPipe loses the person in 25\%
+of frames. The heel cue is explained under Fig.~\ref{fig:signal}.
 
-\section{Conclusion}
-
-\begin{thebibliography}{00}
-\bibitem{kinetikiq} KinetikIQ, ``Technology to measure movement.''
-\url{https://www.kinetikiq.com/}.
-\bibitem{kisaco} Kisaco Research, ``Kemtai.''
-\url{https://www.kisacoresearch.com/content/kemtai}.
-\bibitem{kemtai} Kemtai, ``How motion tracking technology enhances patient
-engagement,'' Oct.\ 2022.
-\url{https://kemtai.com/blog/how-motion-tracking-technology-enhances-patient-engagement/}.
-\bibitem{tempo} Healthcare Discovery, ``Tempo Studio review: 3D AI form
-tracking home gym,'' Apr.\ 2026.
-\url{https://healthcarediscovery.ai/tempo-studio-3d-motion-capture-strength-training/}.
-\end{thebibliography}
+\medskip
+\noindent\textbf{UX measurement details.} The WebSocket test sent ten
+post-warm-up frames through the live Tailscale endpoint using the client's
+own binary message format. Round trips were 10.55, 12.62, 13.74, 13.72,
+15.47, 16.58, 15.57, 16.64, 15.59 and 14.95\,ms. Median decode, inference and
+analysis times were 0.30, 13.55 and 0.00\,ms (the server rounds to 0.1\,ms;
+Table~\ref{tab:ux} gives the analysis time from a finer offline replay). The
+page checks returned HTTP 200. Exercise switching was counted from the live
+session. The accuracy figures in Tables~\ref{tab:ablation} and \ref{tab:clips}
+come from replaying the recordings in \code{tests/data/occlusion} through
+commits \code{c86c9b8} (baseline), \code{74a901b} (+occlusion) and
+\code{d4ec6bc} (current).
 
 \end{document}
