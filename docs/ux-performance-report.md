@@ -45,7 +45,7 @@ The live frame-feedback measurement used the real Tailscale WebSocket endpoint, 
 16.58, 15.57, 16.64, 15.59, 14.95 ms
 ```
 
-Results: **15.21 ms median**, **10.55 ms minimum**, **16.64 ms maximum**. The server-stage medians were **0.30 ms decode**, **13.55 ms inference**, and **0.00 ms analysis** after rounding to 0.1 ms. The result-to-screen paint adds browser scheduling time, on a 60 Hz display, the next `requestAnimationFrame` can add up to approximately **16.67 ms**. Therefore the measured frame round trip is not a claim of exact photon-to-photon screen latency, but it is the observed live processing and transport latency for the application path.
+Results: **15.21 ms median**, **10.55 ms minimum**, **16.64 ms maximum**. The server-stage medians were **0.30 ms decode**, **13.55 ms inference**, and **0.00 ms analysis** after rounding to 0.1 ms. The result-to-screen paint adds browser scheduling time, on a 60 Hz display, the next `requestAnimationFrame` can add up to approximately **16.67 ms**.
 
 ## Metric 2 — Exercise-switching effort
 
