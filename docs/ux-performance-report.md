@@ -28,9 +28,9 @@ Testing was performed on the GymEye laptop server using the project virtual envi
 | Automated regression tests | **38 passed** | Pytest completed in **12.93 s** |
 | Home page, local HTTP | **0.000897 s** | HTTP 200 from `127.0.0.1:8080` |
 | Exercise API, local HTTP | **0.000707 s** | HTTP 200 from `/api/exercises` |
-| Home page, Tailscale HTTPS | **0.028442 s** | HTTP 200; repeat request after TLS setup |
-| First Tailscale HTTPS request | **0.340951 s** | HTTP 200; includes initial connection/TLS overhead |
-| Live frame-feedback round trip | **15.21 ms median** | 10 measured WSS samples; range **10.55–16.64 ms** |
+| Home page, Tailscale HTTPS | **0.028442 s** | HTTP 200, repeat request after TLS setup |
+| First Tailscale HTTPS request | **0.340951 s** | HTTP 200, includes initial connection/TLS overhead |
+| Live frame-feedback round trip | **15.21 ms median** | 10 measured WSS samples, range **10.55–16.64 ms** |
 | Server JPEG decode | **0.30 ms median** | 10 measured frame samples |
 | MediaPipe inference | **13.55 ms median** | 10 measured frame samples |
 | Analysis stage | **0.00 ms median** | 10 measured frame samples, rounded to 0.1 ms |
@@ -45,7 +45,7 @@ The live frame-feedback measurement used the real Tailscale WebSocket endpoint, 
 16.58, 15.57, 16.64, 15.59, 14.95 ms
 ```
 
-Results: **15.21 ms median**, **10.55 ms minimum**, **16.64 ms maximum**. The server-stage medians were **0.30 ms decode**, **13.55 ms inference**, and **0.00 ms analysis** after rounding to 0.1 ms. The result-to-screen paint adds browser scheduling time; on a 60 Hz display, the next `requestAnimationFrame` can add up to approximately **16.67 ms**. Therefore the measured frame round trip is not a claim of exact photon-to-photon screen latency, but it is the observed live processing and transport latency for the application path.
+Results: **15.21 ms median**, **10.55 ms minimum**, **16.64 ms maximum**. The server-stage medians were **0.30 ms decode**, **13.55 ms inference**, and **0.00 ms analysis** after rounding to 0.1 ms. The result-to-screen paint adds browser scheduling time, on a 60 Hz display, the next `requestAnimationFrame` can add up to approximately **16.67 ms**. Therefore the measured frame round trip is not a claim of exact photon-to-photon screen latency, but it is the observed live processing and transport latency for the application path.
 
 ## Metric 2 — Exercise-switching effort
 

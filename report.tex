@@ -1,43 +1,151 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
-% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
-%Template version as of 6/27/2024
 
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{url}
+\usepackage{float}
 
 \begin{document}
 
-\title{CS6524 Computer Vision Project\ Gym Eye}
+\title{CS6524 Computer Vision Project\\GymEye: Real-Time Exercise Coaching\\from a Phone Camera}
 
-\author{\IEEEauthorblockN{1\textsuperscript{st} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
+\author{\IEEEauthorblockN{1\textsuperscript{st} James Kelly}
+\IEEEauthorblockA{\textit{Immersive Software Engineering} \\
+\textit{University of Limerick}\\
+Limerick, Ireland \\
+23370858@studentmail.ul.ie}
 \and
 \IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
+\IEEEauthorblockA{\textit{Immersive Software Engineering} \\
+\textit{University of Limerick}\\
+Limerick, Ireland \\
+email address}
 \and
 \IEEEauthorblockN{3\textsuperscript{rd} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
+\IEEEauthorblockA{\textit{Immersive Software Engineering} \\
+\textit{University of Limerick}\\
+Limerick, Ireland \\
+email address}
 }
 
 \maketitle
 
 \begin{abstract}
-Describe in few words the work done, the lessons learned, and results.
+GymEye is a computer-vision exercise coach that runs in a phone browser. The
+phone streams camera frames to a Python server that runs MediaPipe Pose and a
+custom analysis pipeline for temporal filtering, joint-angle geometry, rep
+counting, form rules and occlusion handling. The result is returned as a
+skeleton overlay, rep counts and spoken cues. On our labelled test clips, the
+occlusion-handling changes raised exact rep-count accuracy from 78\% to 100\%
+on nine occlusion clips, and the live path measured a 15.2\,ms median server
+and transport round trip. The main lesson was that the pose model is only
+one part of the system: filtering, geometry and defensive handling of
+unreliable landmarks decide whether feedback is trustworthy. Repository:
+\url{https://github.com/Kelzo8/Gym_eye}
 \end{abstract}
 
 \section{Introduction}
+Poor exercise technique is a common cause of avoidable injury, and people who
+train alone have no one to check their form. This is a personal problem for our
+team, since one of us suffered a back injury caused by poor form during
+training. GymEye tries to provide a low-barrier form check: the user props up
+a phone, chooses an exercise and receives rep counts and live form cues on
+screen and out loud, with no wearables or special hardware.
+
+The contributions of this work are: (i) a phone-to-server pose pipeline with
+low-latency feedback, (ii) a rep counter and form-rule engine built on
+filtered joint angles, (iii) explicit handling of occlusion and out-of-frame
+body parts, and (iv) an evaluation on labelled clips plus UX measurements.
+
+\section{Commercial Approaches}
+Camera-based movement analysis is already used commercially in several
+settings.
+
+\textbf{KinetikIQ} provides AI-powered 3D movement analysis using only an
+iPhone or iPad, with no wearables or specialised hardware. It offers more than
+75 standardised assessments covering mobility, posture and jumps, and is used
+by coaches, sports performance teams and clinicians \cite{kinetikiq}.
+
+\textbf{Kemtai} is an exercise platform that uses computer vision to analyse
+human motion on any device with a camera and give real-time guidance,
+corrective feedback and scoring \cite{kisaco}. It is used for home fitness and
+remote physiotherapy \cite{kemtai}.
+
+\textbf{Tempo Studio} is a home gym that pairs real weights with a
+time-of-flight depth sensor. It builds a 3D skeletal model about 30 times per
+second, tracks joint angles, range of motion and rep tempo, and shows form
+cues on an integrated screen \cite{tempo}.
+
+\section{Theoretical Background}
+
+\section{Implementation}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{docs/architecture.png}
+\caption{GymEye architecture.}
+\label{fig:arch}
+\end{figure}
+
+\section{Testing Methodology}
+
+\section{Results and Performance Analysis}
+\subsection{UX Performance}
+We tracked three UX metrics, measured on a MacBook Air server through the
+Tailscale HTTPS route with the \texttt{lite} pose model and 480\,px-equivalent
+JPEG input (quality 0.70) (Table~\ref{tab:ux}).
+
+\begin{table}[H]
+\caption{UX performance measurements.}
+\label{tab:ux}
+\centering
+\begin{tabular}{lc}
+\hline
+Metric & Result \\
+\hline
+Live frame round trip (median, $n=10$) & 15.21\,ms \\
+Round-trip range & 10.55--16.64\,ms \\
+Server JPEG decode (median) & 0.30\,ms \\
+MediaPipe inference (median) & 13.55\,ms \\
+Exercise switching & 3 taps \\
+Home page, Tailscale HTTPS (repeat) & 28.4\,ms \\
+First Tailscale HTTPS request & 341\,ms \\
+Automated tests & 38 passed \\
+\hline
+\end{tabular}
+\end{table}
+
+\textbf{Feedback responsiveness.} The 15.21\,ms median covers transport,
+decode, inference and analysis, with inference the dominant stage. The
+browser's paint adds up to about 16.7\,ms on a 60\,Hz display, so the figure
+is not photon-to-photon latency. In practice the phone's throughput of about
+10\,fps is limited by the round trip and JPEG encoding rather than by
+inference, since the server alone can process about 125\,fps. The phone keeps
+two frames in flight to hide this latency.
+
+\textbf{Exercise-switching effort.} Moving from one active exercise to another
+takes three taps (Back, choose exercise, Start camera), and starting an
+exercise from the home screen takes two.
+
+\section{Discussion and Limitations}
+
+\section{Conclusion}
+
+\begin{thebibliography}{00}
+\bibitem{kinetikiq} KinetikIQ, ``Technology to measure movement.''
+\url{https://www.kinetikiq.com/}.
+\bibitem{kisaco} Kisaco Research, ``Kemtai.''
+\url{https://www.kisacoresearch.com/content/kemtai}.
+\bibitem{kemtai} Kemtai, ``How motion tracking technology enhances patient
+engagement,'' Oct.\ 2022.
+\url{https://kemtai.com/blog/how-motion-tracking-technology-enhances-patient-engagement/}.
+\bibitem{tempo} Healthcare Discovery, ``Tempo Studio review: 3D AI form
+tracking home gym,'' Apr.\ 2026.
+\url{https://healthcarediscovery.ai/tempo-studio-3d-motion-capture-strength-training/}.
+\end{thebibliography}
 
 \end{document}
